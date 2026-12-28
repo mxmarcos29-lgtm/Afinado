@@ -101,7 +101,8 @@ def buscar(q: str, n: int = 15) -> list[dict]:
     if (c := _cache.get(chave)) and c[0] > time.time() - 3600:
         return c[1]
     with _vagas:
-        d = _json(["--flat-playlist", "-J", "--", f"ytsearch{n}:{q}"], 45)
+        # Sem o idioma, "evidencias" traz a música em espanhol, e não Chitãozinho & Xororó.
+        d = _json(["--extractor-args", "youtube:lang=pt", "--flat-playlist", "-J", "--", f"ytsearch{n}:{q}"], 45)
     saida = []
     for e in d.get("entries") or []:
         dur = e.get("duration") or 0
