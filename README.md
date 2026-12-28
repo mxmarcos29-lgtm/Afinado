@@ -14,21 +14,35 @@ O PC é que chama o NAS: não precisa abrir porta nem ter endereço fixo. Com o 
 
 ## 1. Instalar no NAS
 
-1. Copie esta pasta para o NAS, por exemplo em `/DATA/cantoria`.
-2. Copie `.env.exemplo` com o nome `.env` e escolha a `CANTORIA_SENHA`. Ela protege a administração na internet: use uma boa.
-3. No terminal do ZimaOS, dentro da pasta:
+1. No GitHub, abra **Code > Download ZIP** e extraia. No app de arquivos do ZimaOS, copie a pasta para `/DATA` com o nome `cantoria`.
+2. No ZimaOS, abra **Settings > Developer Mode** e ligue o terminal (**Web-based Terminal** ou **SSH Access**).
+3. No terminal, entre na pasta:
+
+   ```bash
+   cd /DATA/cantoria
+   ```
+
+4. Escolha a senha do anfitrião, com 8 letras ou mais. Use só letras, números e hífen. Ela protege a administração na internet: use uma boa.
+
+   ```bash
+   echo 'CANTORIA_SENHA=troque-esta-senha' > .env
+   ```
+
+5. Ligue. A primeira vez demora alguns minutos. Se aparecer "permission denied", ponha `sudo` na frente.
 
    ```bash
    docker compose up -d --build
    ```
 
-4. Abra `http://IP-DO-NAS:8420` e entre em **Sou o anfitrião**.
+6. Abra `http://IP-DO-NAS:8420` e toque em **Entrar como anfitrião**.
+
+Para atualizar, troque os arquivos da pasta, sem apagar o `.env`, e repita o passo 5. As músicas ficam em `/DATA/AppData/cantoria`.
 
 ## 2. Instalar no PC (Windows)
 
 1. Copie a pasta `pc` para o computador.
 2. Abra `instalar.bat`. Ele baixa um Python só para a Cantoria, sem mexer no do sistema.
-3. Abra `iniciar.bat` e informe o endereço do NAS e a chave, que estão em **Ajustes** no site.
+3. Abra `iniciar.bat` e informe o endereço do NAS e a chave, que estão no site em **Ajustes > Mostrar endereço e chave**.
 4. Na primeira música ele baixa os modelos (cerca de 1 GB).
 
 Usa placa NVIDIA, AMD ou Intel, por DirectML. Para abrir junto com o Windows, rode `abrir-com-o-windows.bat`.
@@ -39,9 +53,14 @@ No Linux: `./instalar.sh` ou, com placa NVIDIA, `./instalar.sh nvidia`.
 
 Usa o Cloudflare Tunnel, que é grátis. Não abre portas no roteador e já vem com `https`. Precisa de um domínio seu na Cloudflare.
 
-1. No painel da Cloudflare, abra **Zero Trust > Networks > Tunnels** e crie um túnel do tipo *Cloudflared*.
-2. Copie a chave do túnel (o texto longo depois de `--token`) para `TUNNEL_TOKEN`, no arquivo `.env`.
-3. Em **Public Hostname**, escolha o endereço (`karaoke.seudominio.com`) e aponte para `http://cantoria:8420`.
+1. No painel da Cloudflare, abra **Networking > Tunnels** e crie um túnel. No Zero Trust, o caminho é **Networks > Connectors**.
+2. Copie a chave do túnel (o texto longo depois de `--token`) e guarde no `.env`:
+
+   ```bash
+   echo 'TUNNEL_TOKEN=cole-a-chave-aqui' >> .env
+   ```
+
+3. No túnel, adicione uma rota do tipo **Published application**: escolha o endereço (`karaoke.seudominio.com`) e, em **Service URL**, escreva `http://cantoria:8420`.
 4. No NAS:
 
    ```bash
@@ -51,6 +70,23 @@ Usa o Cloudflare Tunnel, que é grátis. Não abre portas no roteador e já vem 
 5. No site, em **Ajustes**, escreva o endereço público. Os convites e o QR code passam a usá-lo.
 
 De fora, cada pessoa só enxerga o evento do convite dela e não consegue baixar as músicas. A administração pede a senha.
+
+## 4. Testar
+
+Um passo de cada vez: se um falhar, resolva antes de seguir.
+
+1. **NAS:** `http://IP-DO-NAS:8420` abre a Cantoria e aceita a senha.
+2. **YouTube:** crie um evento, toque em **Pedir música**, busque uma música e peça. A porcentagem do download aparece na fila.
+3. **PC:** em **Ajustes**, o PC aparece com a placa de vídeo e sem "Desligado". A música passa pela separação e fica pronta.
+4. **Palco:** toque em **Abrir palco** e em **Cantar agora**. A voz some, a letra acompanha e as teclas `V` e setas mudam a voz e o tom.
+5. **Convidado:** abra o QR code no celular, com os dados móveis e fora do Wi-Fi, e peça uma música.
+6. **Nota:** cante com o microfone na TV e depois com **Usar celular como microfone**. Fique calado numa música: a nota tem que ficar perto de zero.
+
+Os passos 5 e 6 precisam do endereço `https`. Para testar antes de ter um domínio, use um endereço provisório, que muda a cada vez e some ao apertar `Ctrl+C`. Escreva em **Ajustes** o endereço `https://...trycloudflare.com` que aparecer:
+
+```bash
+docker run --rm --network cantoria_default cloudflare/cloudflared:latest tunnel --url http://cantoria:8420
+```
 
 ## Antes da festa
 
@@ -97,6 +133,7 @@ Para comparar processador, placa de vídeo e MVSep no seu computador, rode `comp
 | O microfone não aparece, na TV ou no celular | Abra pelo endereço `https://`. No celular, toque no cadeado ao lado do endereço e libere o microfone. |
 | A nota sobe sem ninguém cantar | No palco, abra o microfone e ligue **Cancelar a música que entra no microfone**. |
 | A letra está adiantada ou atrasada | **Músicas** > a música > **Atrasar a letra**. |
+| O NAS não abre | No terminal, dentro da pasta: `docker compose logs --tail 50 cantoria`. |
 | O PC aparece desligado | Abra `iniciar.bat` e veja a mensagem na janela. |
 
 As músicas são para uso em casa, com os seus convidados. Baixar vídeos contraria os termos do YouTube, e apresentação pública pode exigir licença do ECAD.
@@ -107,7 +144,7 @@ Ideia e parte da inspiração visual: [KeyUp](https://github.com/owenliu0924/Key
 Letras: [LRCLIB](https://lrclib.net). Download: [yt-dlp](https://github.com/yt-dlp/yt-dlp). Mudança de tom: [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch).
 Modelos: Kim Vocal 2 (separação), Omnilingual ASR (sincronia), Whisper turbo (transcrição) e SwiftF0 (melodia).
 
-## Testes
+## Testes automáticos
 
 ```bash
 cd servidor && pytest            # servidor
