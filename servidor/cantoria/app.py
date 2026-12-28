@@ -553,6 +553,9 @@ def criar_app() -> FastAPI:
         m = musica(id)
         bruta = ler(preparo.pasta(id) / "bruta.json") or {}
         texto = "\n".join(x["texto"] for x in bruta.get("linhas", []))
+        if not texto:  # escrita de ouvido pelo PC: mostra para o anfitrião poder corrigir
+            letra = ler(preparo.pasta(m["id"]) / "letra.json") or {}
+            texto = "\n".join(" ".join(p[0] for p in x["palavras"]) for x in letra.get("linhas", []))
         return {**resumo(m), "titulo_video": m["titulo_video"], "canal": m["canal"], "texto": texto}
 
     class MudarMusica(BaseModel):

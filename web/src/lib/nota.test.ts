@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+import type { NotaMusical, Verso } from "./api";
+import { Afinador } from "./afinador";
+import { distancia, Juiz } from "./nota";
+
+const notas: NotaMusical[] = Array.from({ length: 24 }, (_, i) => [i * 0.6 + 1, i * 0.6 + 1.5, 57 + [0, 2, 4, 5, 7, 4][i % 6]!]);
+const versos: Verso[] = [0, 1, 2, 3].map((k) => ({ ini: 1 + k * 3.6, fim: 1 + k * 3.6 + 3.5, certeza: 1, palavras: [] }));
+
+function cantar(f: (n: number, t: number) => number, atraso = 0, tom = 0) {
+  const j = new Juiz(notas, versos);
+  j.tom = tom;
+  const juizos: string[] = [];
+  for (let t = 0; t < 17; t += 1 / 60) {
+    const n = notas.find((x) => x[0] <= t - atraso && x[1] > t - atraso);
+    j.ouvir(t, 1 / 60, n ? f(n[2], t) : NaN);
+    const v = j.verso(t);
+    if (v) juizos.push(v.juizo);
+  }
+  return { ...j.resultado(), juizos, atraso: j.atraso };
+}
+
+describe("nota", () => {
+  it("canto perfeito tira nota máxima", () => {
+    const r = cantar((n) => n);
+    expect(r.nota).toBeGreaterThan(97);
+    expect(r.juizos).toEqual(Array(4).fill("Perfeito"));
+  });
+  it("a oitava não importa", () => expect(cantar((n) => n - 12).nota).toBeGreaterThan(97));
+  it("descobre o atraso do microfone", () => {
+    const r = cantar((n) => n, 0.2);
+    expect(r.atraso).toBeCloseTo(0.2, 1);
+    expect(r.nota).toBeGreaterThan(94);
+  });
+  it("acompanha a mudança de tom", () => expect(cantar((n) => n - 3, 0, -3).nota).toBeGreaterThan(97));
+  it("quanto pior o canto, menor a nota", () => {
+    const vib = (a: number) => cantar((n, t) => n + a * Math.sin(t * 9)).nota;
+    expect(vib(0.5)).toBeGreaterThan(90);
+    expect(vib(2)).toBeLessThan(vib(1));
+    expect(vib(3)).toBeLessThan(vib(2));
+  });
+  it("uma nota só, do começo ao fim, não engana", () => expect(cantar(() => 57).nota).toBeLessThan(62));
+  it("em silêncio, zero", () => expect(cantar(() => NaN).nota).toBe(0));
+});
+
+describe("afinador", () => {
+  const onda = (hz: number, g = 0.2) => Float32Array.from({ length: 4096 }, (_, i) =>
+    g * [1, 0.6, 0.4, 0.25].reduce((s, a, h) => s + a * Math.sin((2 * Math.PI * hz * (h + 1) * i) / 48000), 0));
+  it.each([82.4, 110, 220, 440, 880])("acha %d Hz", (hz) => {
+    expect(new Afinador(48000).medir(onda(hz))).toBeCloseTo(69 + 12 * Math.log2(hz / 440), 1);
+  });
+  it("ignora silêncio e ruído", () => {
+    const a = new Afinador(48000);
+    expect(a.medir(onda(220, 0.0005))).toBeNaN();
+    let s = 1;
+    expect(a.medir(Float32Array.from({ length: 4096 }, () => ((s = (s * 16807) % 2147483647) / 2147483647 - 0.5) * 0.4))).toBeNaN();
+  });
+  it("dobra a oitava certa", () => expect(distancia(69, 57)).toBe(0));
+});
