@@ -1,0 +1,174 @@
+import json
+import time
+
+import pytest
+from conftest import esperar
+
+PC = {"Authorization": "Bearer chave-do-pc-de-teste"}
+
+
+def flac(seg=5):
+    import subprocess
+    return subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", f"sine=330:duration={seg}", "-ar", "44100",
+                           "-ac", "2", "-f", "flac", "-"], capture_output=True, check=True).stdout
+
+
+def pedir(c, ev, **v):
+    return c.post(f"/api/eventos/{ev}/pedidos", json=v)
+
+
+def nomes(c, ev):
+    return [p["cantor"] for p in c.get(f"/api/eventos/{ev}/estado").json()["fila"] if p["estado"] == "espera"]
+
+
+def musicas_prontas(app, n):
+    b = app.state.banco
+    return [b.inserir("musicas", video=f"{i:011d}", titulo=f"Canção {i}", artista="A", estado="pronta", tocavel=1) for i in range(n)]
+
+
+def test_do_pedido_ate_a_musica_pronta(app, adm, evento, convidado):
+    ana, ev = convidado("Ana"), evento["id"]
+    vs = ana.get("/api/youtube", params={"busca": "lua cheia"}).json()["videos"]
+    assert "eeeeeeeeeee" not in [v["video"] for v in vs]  # show de 2 horas
+    assert vs[-1]["karaoke"]  # versão sem voz vai para o fim
+    r = pedir(ana, ev, video="bbbbbbbbbbb", titulo=vs[1]["titulo"], canal=vs[1]["canal"])
+    assert r.status_code == 200 and not r.json()["pendente"]
+
+    def pronta_para_pc():
+        p = ana.get(f"/api/eventos/{ev}/estado").json()["fila"][0]
+        assert p["dados"]["estado"] != "erro", p
+        return p["dados"] if p["dados"]["estado"] == "fila" else None
+
+    m = esperar(pronta_para_pc)
+    assert (m["titulo"], m["artista"], m["letra_fonte"], m["tocavel"], m["tem_video"]) == ("Lua Cheia", "Banda Maré", "LRCLIB", 1, 1)
+    palco = adm.get(f"/api/musicas/{m['id']}/palco").json()
+    assert palco["letra"]["estimada"] and palco["letra"]["linhas"][1]["palavras"][1][0] == "coração"
+
+    assert app.c.post("/api/pc/tarefa", json={"nome": "PC"}).status_code == 401
+    t = app.c.post("/api/pc/tarefa", json={"nome": "PC", "gpu": "RTX", "espera": 0}, headers=PC).json()
+    assert t["tipo"] == "completa" and len(t["letra"]["linhas"]) == 3
+    assert app.c.post("/api/pc/tarefa", json={"nome": "PC2", "espera": 0}, headers=PC).status_code == 204
+    assert app.c.get(f"/api/pc/tarefa/{t['id']}/original.flac", headers=PC).content[:4] == b"fLaC"
+    app.c.post(f"/api/pc/tarefa/{t['id']}/andamento", json={"etapa": "Separando a voz", "progresso": 0.5}, headers=PC)
+    assert ana.get(f"/api/eventos/{ev}/estado").json()["fila"][0]["dados"]["progresso"] == 0.5
+    letra = {"fonte": "LRCLIB", "certeza": 0.8, "estimada": False, "linhas": [{"ini": 1, "fim": 2, "certeza": 0.8, "palavras": [["Lua", 1, 2]]}]}
+    r = app.c.post(f"/api/pc/tarefa/{t['id']}/pronto", headers=PC,
+                   data={"resultado": json.dumps({"letra": letra, "lingua": "pt", "notas": {"notas": [[1, 2, 60]]}})},
+                   files={"voz": flac(), "instrumental": flac()})
+    assert r.status_code == 200, r.text
+    m = adm.get(f"/api/musicas/{m['id']}").json()
+    assert (m["estado"], m["separada"], m["tem_notas"], m["certeza"]) == ("pronta", 1, 1, 0.8)
+    assert adm.get(f"/midia/{m['id']}/voz.ogg", headers={"Range": "bytes=0-3"}).content == b"OggS"
+    assert ana.get(f"/midia/{m['id']}/voz.ogg").status_code == 404  # convidado não leva os arquivos
+    assert ana.get(f"/midia/{m['id']}/capa.jpg").status_code == 200
+
+    # letra nova: só realinha, sem separar de novo
+    assert adm.put(f"/api/musicas/{m['id']}/letra", json={"texto": "Outra letra\naqui"}).status_code == 200
+    t = app.c.post("/api/pc/tarefa", json={"nome": "PC", "espera": 0}, headers=PC).json()
+    assert t["tipo"] == "alinhar" and t["letra"]["fonte"] == "Colada"
+    assert app.c.get(f"/api/pc/tarefa/{t['id']}/voz.flac", headers=PC).status_code == 200
+
+
+def test_pc_que_some_devolve_a_tarefa(app, adm):
+    p, b = app.state.preparo, app.state.banco
+    (m,) = musicas_prontas(app, 1)
+    p.enfileirar(m, "completa")
+    for _ in range(3):
+        t = p.pegar_tarefa("PC")
+        assert t
+        b.mudar("tarefas", t["id"], renovada=time.time() - 999)
+        p.devolver_abandonadas()
+    assert p.pegar_tarefa("PC") is None
+    assert b.um("SELECT * FROM musicas")["estado"] == "erro" and b.um("SELECT * FROM musicas")["tocavel"]
+    assert app.c.post(f"/api/pc/tarefa/{t['id']}/andamento", json={"etapa": "x", "progresso": 0}, headers=PC).status_code == 410
+
+
+def test_rodizio(app, adm, evento, convidado):
+    ev = evento["id"]
+    ms = musicas_prontas(app, 8)
+    ana, bia, cid = convidado("Ana"), convidado("Bia"), convidado("Cid")
+    for c, m in ((ana, 0), (ana, 1), (ana, 2), (bia, 3), (bia, 4), (cid, 5)):
+        assert pedir(c, ev, musica=ms[m]).status_code == 200
+    assert nomes(adm, ev) == ["Ana", "Bia", "Cid", "Ana", "Bia", "Ana"]
+    fila = adm.get(f"/api/eventos/{ev}/estado").json()["fila"]
+    adm.patch(f"/api/eventos/{ev}/pedidos/{fila[5]['id']}", json={"posicao": 0})
+    assert nomes(adm, ev) == ["Ana", "Ana", "Bia", "Cid", "Ana", "Bia"]
+    # Ana já cantou: quem chega agora passa na frente das repetidas
+    adm.post(f"/api/eventos/{ev}/palco", json={"acao": "chamar", "pedido": fila[0]["id"]})
+    adm.post(f"/api/eventos/{ev}/palco", json={"acao": "terminou", "pedido": fila[0]["id"]})
+    pedir(convidado("Duda"), ev, musica=ms[6])
+    ordem = nomes(adm, ev)
+    assert ordem.index("Duda") < len(ordem) - 1
+
+
+def test_limites_do_convidado(app, adm, evento, convidado):
+    ev = evento["id"]
+    ms = musicas_prontas(app, 4)
+    adm.patch(f"/api/eventos/{ev}", json={"max_por_pessoa": 2, "aprovar": True})
+    ana, bia = convidado("Ana"), convidado("Bia")
+    assert not pedir(ana, ev, musica=ms[0]).json()["pendente"]  # já está na biblioteca
+    assert pedir(bia, ev, musica=ms[0]).status_code == 409  # repetida
+    r = pedir(ana, ev, video="bbbbbbbbbbb", titulo="Lua").json()
+    assert r["pendente"] and not app.state.banco.valor("SELECT COUNT(*) FROM musicas WHERE video='bbbbbbbbbbb'")
+    assert pedir(ana, ev, musica=ms[1]).status_code == 409  # passou do limite
+    assert bia.delete(f"/api/eventos/{ev}/pedidos/{r['id']}").status_code == 404
+    assert ana.patch(f"/api/eventos/{ev}/pedidos/{r['id']}", json={"aprovar": True}).status_code == 403
+    assert adm.patch(f"/api/eventos/{ev}/pedidos/{r['id']}", json={"aprovar": True}).status_code == 200
+    assert app.state.banco.valor("SELECT COUNT(*) FROM musicas WHERE video='bbbbbbbbbbb'") == 1
+
+
+def test_convidado_so_ve_o_proprio_evento(adm, evento, convidado, novo):
+    outro = adm.post("/api/eventos", json={"nome": "Outra"}).json()["id"]
+    ana = convidado("Ana")
+    assert ana.get(f"/api/eventos/{outro}/estado").status_code == 404
+    for rota in ("/api/eventos", "/api/sistema"):
+        assert ana.get(rota).status_code == 403
+        assert novo().get(rota).status_code == 401
+    assert ana.get("/midia/1/..%2f..%2fcantoria.db").status_code == 404
+    with pytest.raises(Exception), ana.websocket_connect(f"/ws/{outro}") as w:
+        w.receive_json()
+
+
+def test_bloqueado_sai_na_hora(adm, evento, convidado):
+    ana = convidado("Ana")
+    id = adm.get(f"/api/eventos/{evento['id']}/convidados").json()[0]["id"]
+    adm.post(f"/api/convidados/{id}/bloquear")
+    assert ana.get(f"/api/eventos/{evento['id']}/estado").status_code == 401
+
+
+def test_forca_bruta_e_origem(novo):
+    c = novo()
+    assert c.post("/api/admin/entrar", json={"senha": "senha-de-teste"}, headers={"Origin": "https://mau.com"}).status_code == 403
+    s = [c.post("/api/admin/entrar", json={"senha": "x"}).status_code for _ in range(9)]
+    assert s == [401] * 8 + [429]
+    s = [c.get(f"/api/convite/ERRAD{i}").status_code for i in range(31)]
+    assert s[-1] == 429 and s[0] == 404
+
+
+def test_tempo_real_e_controle(app, adm, evento, convidado):
+    ev = evento["id"]
+    (m, _) = musicas_prontas(app, 2)
+    ana, bia = convidado("Ana"), convidado("Bia")
+    p = pedir(ana, ev, musica=m).json()["id"]
+    adm.post(f"/api/eventos/{ev}/palco", json={"acao": "chamar", "pedido": p})
+    tom = {"acao": "tom", "valor": -2}
+    assert ana.post(f"/api/eventos/{ev}/controle", json=tom).status_code == 409  # palco fechado
+    # os sockets precisam do mesmo laço de eventos do servidor
+    app.c.cookies = adm.cookies
+    with app.c.websocket_connect(f"/ws/{ev}?palco=1") as w:
+        assert w.receive_json()["fila"][0]["estado"] == "cantando"
+        assert ana.post(f"/api/eventos/{ev}/controle", json={"acao": "pular"}).status_code == 403
+        assert bia.post(f"/api/eventos/{ev}/controle", json=tom).status_code == 403
+        w.send_json({"tipo": "tocando", "pedido": p, "tempo": 3, "duracao": 9, "tocando": True})
+        assert w.receive_json()["tempo"] == 3
+    r = adm.post(f"/api/eventos/{ev}/notas", json={"pedido": p, "nota": 91.24, "detalhes": {"afinacao": 90}}).json()
+    assert r["posicao"] == 1
+    assert adm.get(f"/api/eventos/{ev}/estado").json()["notas"][0]["nota"] == 91.2
+
+
+def test_video_ruim_explica_o_motivo(app, adm, evento):
+    pedir(adm, evento["id"], video="zzzzzzzzzzz")
+    m = esperar(lambda: next((x for x in adm.get("/api/musicas").json()["musicas"] if x["estado"] == "erro"), None))
+    assert "não está disponível" in m["erro"]
+
+

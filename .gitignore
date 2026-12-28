@@ -1,0 +1,10 @@
+node_modules/
+dist/
+__pycache__/
+.pytest_cache/
+*.pyc
+/dados/
+pc/modelos/
+pc/config.json
+pc/.venv/
+pc/python/
