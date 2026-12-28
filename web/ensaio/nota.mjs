@@ -31,7 +31,7 @@ async function cantar(nome, { voz, instrumental, teclas, minimo, maximo }) {
   let atraso = NaN;
   p.on("request", (r) => { if (r.url().endsWith("/notas")) atraso = r.postDataJSON().detalhes.atraso; });
   await p.goto(`${url}/palco/${ev}`);
-  await p.getByRole("button", { name: "Abrir o palco" }).click();
+  await p.getByRole("button", { name: "Abrir palco" }).click();
   await p.getByRole("button", { name: "Cantar agora" }).click();
   await p.locator(".versos").waitFor();
   await p.waitForTimeout(400);

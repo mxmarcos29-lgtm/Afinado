@@ -62,7 +62,7 @@ De fora, cada pessoa só enxerga o evento do convite dela e não consegue baixar
 
 - **Com microfone:** ligue no computador da TV e abra o palco pelo endereço público. O navegador só libera microfone em `https://` ou em `localhost`.
 - **Sem microfone:** quem canta usa o próprio celular, só para a nota. A voz não sai em nenhuma caixa, não é gravada e nem sai do aparelho: o celular manda apenas a altura das notas.
-  - O botão **Usar este celular como microfone** aparece na página do convite para quem está cantando e para a próxima pessoa. Nas músicas seguintes ele tende a ligar sozinho.
+  - O botão **Usar celular como microfone** aparece na página do convite para quem está cantando e para a próxima pessoa. Nas músicas seguintes ele tende a ligar sozinho.
   - Precisa do endereço público (passo 3), mesmo dentro de casa, e da tela do celular aberta.
   - Para usar o celular mesmo com um microfone na TV, abra o microfone no palco e escolha **Celular de quem está cantando**.
 - Teclas: espaço pausa, `N` próxima, setas para cima e para baixo mudam o tom, `V` liga a voz original, `I` o instrumental, `F` tela cheia.
@@ -115,4 +115,4 @@ cd pc && pytest                  # programa do PC
 cd web && pnpm check && pnpm test
 ```
 
-`servidor/tests/ensaio.sh` sobe tudo com YouTube e letras de mentira. Com ele no ar, os roteiros em `web/ensaio` usam a Cantoria num navegador de verdade: `telas` passeia pelas telas, `nota` e `celular` conferem a nota, e `atrito` testa toque duplo, internet caindo, microfone negado e páginas recarregadas.
+`servidor/tests/ensaio.sh` sobe tudo com YouTube e letras de mentira. Com ele no ar, os roteiros em `web/ensaio` usam a Cantoria num navegador de verdade: `telas` passeia pelas telas, `nota` e `celular` conferem a nota, `atrito` testa toque duplo, internet caindo, microfone negado e páginas recarregadas, e `regras` confere contraste, alvos de toque e saltos em todas as telas, no celular e no computador, nos temas claro e escuro.

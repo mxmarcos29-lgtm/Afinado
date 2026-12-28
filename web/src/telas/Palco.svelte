@@ -295,7 +295,6 @@
     };
     if (f[k] && !(e.target instanceof HTMLButtonElement && (k === " " || k === "enter"))) { e.preventDefault(); f[k](); mexeu++; }
   }
-  const FRASES: [number, string][] = [[95, "Impecável"], [85, "Voz de palco"], [70, "Mandou bem"], [50, "No caminho"], [0, "Valeu a coragem"]];
 </script>
 
 <svelte:window onkeydown={tecla} onpointermove={() => { if (!visivel || Math.random() < 0.05) mexeu++; }} />
@@ -310,12 +309,14 @@
     <div class="solo"><Grao paradas={[[0.44, null], [0.62, TINTA]]} ruido={0.07} {ponto} /></div>
   {:else}<div class="horizonte"><Grao forma="arco" paradas={NOITE} cx={1.1} cy={1.35} raio={0.5} {ponto} /></div>{/if}
 
-  {#if !aberto}
+  {#if !estado}
+    <section class="abrir" role="status"><span class="so-leitor">Carregando</span><span class="osso" style:height="7vw" style:width="50vw"></span></section>
+  {:else if !aberto}
     <section class="abrir">
-      <h1>{estado?.evento?.nome ?? "…"}</h1>
-      <p class="fraco">Deixe esta tela na TV. Para ter nota, ligue um microfone aqui ou use o celular de quem canta.</p>
-      <button class="botao forte grande" onclick={abrir}><Mic /> Abrir o palco</button>
-      <button class="botao limpo" onclick={() => rota.ir(`/evento/${evento}`)}><ArrowLeft size={20} /> Voltar</button>
+      <h1>{estado.evento?.nome}</h1>
+      <p>Ligue o microfone antes de abrir, ou use o celular de quem canta.</p>
+      <div class="lado"><button class="botao forte grande" onclick={abrir}>Abrir palco</button>
+        <button class="botao grande" onclick={() => rota.ir(`/evento/${evento}`)}>Voltar ao evento</button></div>
     </section>
   {:else if fase === "cantando" && dados}
     <header>
@@ -330,12 +331,12 @@
       <div>
         <p class="quem">{pedido?.cantor}</p>
         <p class="valor num">{virgula(final.nota)}</p>
-        <h2>{FRASES.find(([m]) => final!.nota >= m)![1]}</h2>
-        <p class="fraco">{dados?.musica.titulo}{#if final.posicao}{" · "}{final.posicao}º lugar da noite{/if}</p>
+        <h2>{final.posicao ? `${final.posicao}º lugar da noite` : "\u00a0"}</h2>
+        <p class="fraco">{dados?.musica.titulo}</p>
         {#if final.recorde && final.nota > final.recorde.nota}<p>Novo recorde da música. O anterior era {virgula(final.recorde.nota)}, de {final.recorde.cantor}.</p>{/if}
       </div>
       <dl>{#each [["Afinação", final.afinacao], ["Presença", final.presenca], ["Ritmo", final.ritmo]] as const as [n, v] (n)}
-        <div><dt>{n}</dt><dd class="num">{Math.round(v)}</dd><i style:--v="{v}%"></i></div>{/each}</dl>
+        <div><dt>{n}</dt><dd><span class="so-leitor">{Math.round(v)}</span><i style:--v="{v}%"></i></dd></div>{/each}</dl>
     </section>
     {@render rodape()}
   {:else}
@@ -348,8 +349,8 @@
       <div class="lista">
         {#if espera.length}
           <h2>Próximas</h2>
-          <ol>{#each espera.slice(0, 6) as p, i (p.id)}
-            <li style:--i={i} class={{ primeira: p.id === proximo?.id }}><span class="capa">{#if p.dados}<img src={capa(p.dados)} alt="" />{/if}</span>
+          <ol>{#each espera.slice(0, 6) as p (p.id)}
+            <li class={{ primeira: p.id === proximo?.id }}><span class="capa">{#if p.dados}<img src={capa(p.dados)} alt="" />{/if}</span>
               <span class="corta"><strong>{p.cantor}</strong><br /><span class="fraco">{p.dados?.titulo ?? p.titulo}{#if p.dados && !p.dados.tocavel}, preparando{/if}</span></span></li>
           {/each}</ol>
           {#if espera.length > 6}<p class="fraco">e mais {espera.length - 6}</p>{/if}
@@ -366,9 +367,9 @@
       {/if}
       <div class="botoes">
         {#if fase === "cantando"}
-          <button class="icone cheio" onclick={alternar} aria-label={tocando ? "Pausar" : "Tocar"}>{#if tocando}<Pause fill="currentColor" />{:else}<Play fill="currentColor" />{/if}</button>
+          <button class="icone cheio" onclick={alternar} title={tocando ? "Pausar" : "Tocar"} aria-label={tocando ? "Pausar" : "Tocar"}>{#if tocando}<Pause fill="currentColor" />{:else}<Play fill="currentColor" />{/if}</button>
           <button class="icone" onclick={() => irPara(0)} aria-label="Recomeçar a música"><RotateCcw /></button>
-          <button class="icone" onclick={pular} aria-label="Encerrar e ir para a próxima"><SkipForward /></button>
+          <button class="icone" onclick={pular} title="Encerrar e ir para a próxima" aria-label="Encerrar e ir para a próxima"><SkipForward /></button>
           <span class="grupo"><button class="icone" onclick={() => mudarTom(tom - 1)} aria-label="Baixar o tom"><Minus /></button><span class="num">Tom: {tomTexto(tom)}</span><button class="icone" onclick={() => mudarTom(tom + 1)} aria-label="Subir o tom"><Plus /></button></span>
           {#if dados?.musica.separada}
             <label class="faixa">Voz<input type="range" min="0" max="1" step="0.05" value={aj.voz} oninput={(e) => volume("voz", +e.currentTarget.value)} /></label>
@@ -390,7 +391,7 @@
       <div class="corta"><p class="corta chamada">{contador ? `Em ${contador} s, ` : "Agora é a vez de "}{proximo.cantor}</p><p class="fraco corta">{proximo.dados.titulo}{proximo.dados.artista ? `, ${proximo.dados.artista}` : ""}</p>
         {#if peloCelular && proximo.dados.tem_notas}<p class="corta">Para ter nota, use o celular como microfone, na página do convite.</p>{/if}</div>
       <button class="botao forte grande" onclick={pular}><Play fill="currentColor" size={20} /> Cantar agora</button>
-      {#if contador}<button class="botao grande" onclick={() => { clearInterval(relogio); contador = 0; aj.sozinho = false; }}>Esperar</button>{/if}
+      {#if contador}<button class="botao grande" onclick={() => { clearInterval(relogio); contador = 0; aj.sozinho = false; }}>Parar contagem</button>{/if}
     {:else if espera.length}<p class="fraco">A próxima música ainda está sendo preparada.</p>{/if}
   </div>
 {/snippet}
@@ -399,17 +400,17 @@
   <Folha titulo="Ajustes do palco" fechar={() => (ajustando = false)}>
     <label class="campo"><span>Microfone</span>
       <select bind:value={aj.mic} onchange={ligarMic}><option value="">Padrão do computador</option><option value="celular">Celular de quem está cantando, só para a nota</option>{#each mics as m, i (m.deviceId)}<option value={m.deviceId}>{m.label || `Microfone ${i + 1}`}</option>{/each}</select></label>
-    {#if micErro}<p style:color="var(--erro)">{micErro} <button class="botao limpo" onclick={ligarMic}>Tentar de novo</button></p>
+    {#if micErro}<p style:color="var(--erro)">{micErro} <button class="botao" onclick={ligarMic}>Tentar de novo</button></p>
     {:else if aj.mic === "celular"}<p class="fraco">Na sua vez, a pessoa liga o microfone na página do convite, com um toque. A voz não sai em nenhuma caixa.</p>
     {:else}<div><p class="pequeno fraco">Cante para testar</p><div class="nivel"><i style:width="{Math.min(100, nivel * 100)}%"></i></div></div>{/if}
-    <label class="campo"><span>Volume do microfone nas caixas do computador</span><input type="range" min="0" max="1.5" step="0.05" bind:value={aj.retorno} oninput={() => som?.retorno(aj.retorno)} />
-      <small class="fraco">Deixe em zero se o microfone já sai numa mesa ou caixa de som. Longe das caixas, para não dar microfonia.</small></label>
+    <label class="campo"><span>Volume do microfone nas caixas</span><input type="range" min="0" max="1.5" step="0.05" bind:value={aj.retorno} oninput={() => som?.retorno(aj.retorno)} />
+      <small class="fraco">Deixe em zero se o microfone já sai numa mesa ou caixa de som.</small></label>
     <div>
-      <label class="marcar"><input type="checkbox" bind:checked={aj.eco} onchange={ligarMic} /><span>Cancelar a música que entra no microfone<small>Use se a nota subir sem ninguém cantar.</small></span></label>
-      <label class="marcar"><input type="checkbox" bind:checked={aj.sozinho} onchange={armar} /><span>Começar a próxima sozinho<small>Espera 15 segundos entre uma música e outra.</small></span></label>
+      <label class="marcar"><input type="checkbox" bind:checked={aj.eco} onchange={ligarMic} /><span>Cancelar a música que entra no microfone<small>Use se a nota subir sem ninguém cantar</small></span></label>
+      <label class="marcar"><input type="checkbox" bind:checked={aj.sozinho} onchange={armar} /><span>Começar a próxima sozinho, em 15 segundos</span></label>
       <label class="marcar"><input type="checkbox" bind:checked={aj.video} /><span>Mostrar o vídeo no fundo</span></label>
     </div>
-    <label class="campo"><span>Exigência da nota (vale a partir da próxima música)</span><select bind:value={aj.exigencia}><option value="leve">Leve</option><option value="normal">Normal</option><option value="dura">Dura</option></select></label>
+    <label class="campo"><span>Exigência da nota, a partir da próxima música</span><select bind:value={aj.exigencia}><option value="leve">Leve</option><option value="normal">Normal</option><option value="dura">Dura</option></select></label>
   </Folha>
 {/if}
 
@@ -425,10 +426,11 @@
   section, header, .melodia, .versos, .rodape, .barra { position: relative; }
   .grande { min-height: 3.4em; padding: 0 1.8em; font-size: 1em; }
 
-  .abrir { align-self: center; padding: 6vw; display: grid; justify-items: start; gap: 24px; max-width: 900px; }
+  .lado { display: flex; flex-wrap: wrap; gap: 0.8em; }
+  .abrir { align-self: center; padding: 0 5vw; display: grid; justify-items: start; gap: 24px; max-width: 900px; }
   .abrir h1 { font-size: clamp(2.5rem, 7vw, 6rem); }
 
-  header { align-self: start; display: flex; justify-content: space-between; gap: 5vw; padding: 3.5vh 4vw; text-shadow: 0 1px 8px #07080faa; }
+  header { align-self: start; display: flex; justify-content: space-between; gap: 5vw; padding: 3.5vh 5vw; text-shadow: 0 1px 8px #07080faa; }
   header h2 { font-size: 1.7em; padding-bottom: 0.1em; }
   .cantor { text-align: right; flex: none; max-width: 40%; font-weight: 650; }
   .cantor b { display: block; font: 700 2.9em/1 var(--titulo); }
@@ -444,48 +446,54 @@
   .qr { width: min(38vh, 100%); margin-bottom: 2vh; }
   .codigo { font-family: var(--titulo); letter-spacing: 0.1em; color: var(--laranja); }
   .lista h2 { font-size: 1.5em; margin-bottom: 0.8em; }
-  .lista li { display: flex; align-items: center; gap: 1.1em; margin-left: calc(var(--i) * 0.9em); padding: 0.45em 0; animation: entra 0.5s var(--sai) calc(var(--i) * 50ms) backwards; }
+  .lista li { display: flex; align-items: center; gap: 1.1em; padding: 0.45em 0; }
   .lista strong { font-size: 1.2em; }
   .lista .corta { line-height: 1.35; }
   .primeira strong { color: var(--laranja); }
-  .capa { width: 6.4em; height: 3.9em; flex: none; background: var(--mais); clip-path: polygon(16% 0, 100% 0, 84% 100%, 0 100%); }
+  .capa { width: 6.4em; height: 3.6em; flex: none; background: var(--mais); border-radius: var(--r-p); overflow: hidden; }
   .capa img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
   .rodape { align-self: end; display: flex; align-items: center; gap: 1em; padding: 0 5vw 9.5vh; }
   .rodape .botao { background: var(--creme); color: var(--tinta); }
-  .rodape .botao:not(.forte) { background: var(--tinta); color: var(--creme); }
-  .barra:not(:has(.tempo)) { color: var(--tinta); }
+  .rodape .botao:not(.forte) { background: var(--mais); color: var(--creme); }
   .chamada { font: 700 1.7em var(--titulo); }
   .rodape .corta:first-child { flex: 1; }
 
-  .final { display: grid; grid-template-columns: 3fr 2fr; gap: 6vw; align-items: center; padding: 5vh 6vw 22vh; height: 100%; }
+  .final { display: grid; grid-template-columns: 3fr 2fr; gap: 6vw; align-items: center; padding: 5vh 5vw 22vh; height: 100%; }
   .quem { font: 700 2em var(--titulo); }
-  .valor { font: 700 clamp(6rem, 17vw, 30rem)/0.95 var(--titulo); letter-spacing: -0.05em; color: var(--laranja); animation: cresce 0.9s var(--sai); }
+  .valor { font: 700 clamp(6rem, 17vw, 30rem)/0.95 var(--titulo); letter-spacing: -0.05em; color: var(--laranja); animation: cresce 0.35s var(--sai); }
   .final h2 { font-size: 2.2em; margin: 0.2em 0; }
   @keyframes cresce { from { opacity: 0; scale: 0.8; } }
   dl { display: grid; gap: 1.4em; }
-  dl div { display: grid; grid-template-columns: 1fr auto; font-size: 1.2em; font-weight: 650; }
-  dd { font: 700 1.2em var(--titulo); }
-  dl i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--creme) var(--v), #fff0dc33 var(--v)); }
+  dl div { display: grid; gap: 0.4em; font-size: 1.2em; font-weight: 650; }
+  dd { margin: 0; }
+  dl i { display: block; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--creme) var(--v), #fff0dc33 var(--v)); }
 
   .barra { align-self: end; justify-self: center; width: min(1200px, 94vw); margin-bottom: 2vh; transition: opacity 0.3s, translate 0.3s var(--sai); font-size: 1rem; }
-  .barra:not(:has(.tempo)) { width: 90vw; }
-  .barra:has(.tempo) { background: #07080fe6; backdrop-filter: blur(16px); border-radius: 24px; padding: 8px 16px; }
+  .barra:not(:has(.tempo)) { width: auto; justify-self: end; margin-right: 5vw; }
+  .barra { background: #07080fe6; border-radius: var(--r-g); padding: 4px; }
+  .barra:has(.tempo) { padding: 8px 16px; }
   .some { opacity: 0; translate: 0 20px; pointer-events: none; }
   .some:focus-within { opacity: 1; translate: 0; pointer-events: auto; }
   .tempo { display: flex; gap: 12px; align-items: center; }
-  .botoes { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .botoes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .cheio { background: var(--creme); color: var(--tinta); }
   .grupo { display: flex; align-items: center; }
   .grupo .num { min-width: 7.5em; text-align: center; font-weight: 650; }
   .faixa { display: flex; align-items: center; gap: 8px; font-weight: 650; margin-left: 8px; }
   .faixa input { width: 110px; }
   .fim { margin-left: auto; display: flex; }
-  .nivel { height: 10px; margin-top: 8px; border-radius: 5px; background: var(--mais); overflow: hidden; }
+  .nivel { height: 8px; margin-top: 8px; border-radius: 4px; background: var(--mais); overflow: hidden; }
   .nivel i { display: block; height: 100%; background: var(--azul); }
-  .caiu { position: absolute; top: 2vh; justify-self: center; background: #a3201a; padding: 8px 18px; border-radius: 99px; }
+  .caiu { position: absolute; top: 2vh; justify-self: center; background: #a3201a; padding: 8px 16px; border-radius: 99px; }
   @media (max-width: 800px) {
     .saguao, .final { grid-template-columns: minmax(0, 1fr); align-content: center; overflow-y: auto; gap: 24px; }
+    /* Sem espaço para a fila inteira: o rodapé já diz quem é a próxima pessoa. */
+    .saguao { padding-bottom: 42vh; }
+    .qr { width: min(28vh, 100%); }
+    .saguao .lista { display: none; }
     .rodape { flex-wrap: wrap; }
+    .rodape .corta:first-child { flex: 1 0 100%; }
+    .rodape p:not(.chamada) { white-space: normal; }
   }
 </style>

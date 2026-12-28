@@ -16,7 +16,7 @@
 
 <header class="noite">
   <div class="borda"><Grao paradas={[[0.1, TINTA], [0.5, AZUL], [0.62, null]]} ruido={0.11} /></div>
-  <a class="marca" href="/" onclick={(e) => { e.preventDefault(); rota.ir("/"); }}><img src="/icone.svg" alt="" width="32" height="32" /><span>Cantoria</span></a>
+  <a class="marca" href="/" onclick={(e) => { e.preventDefault(); rota.ir("/"); }}><img src="/marca.svg" alt="" width="31" height="24" /><span>Cantoria</span></a>
   <nav>{#each MENU as [c, nome] (c)}
     <a href="/{c}" aria-current={tela === c || (c === "" && tela === "evento") ? "page" : undefined} onclick={(e) => { e.preventDefault(); rota.ir("/" + c); }}>{nome}</a>
   {/each}</nav>
@@ -29,12 +29,12 @@
 </main>
 
 <style>
-  header { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 28px; padding: 10px max(20px, calc(50vw - 540px)); background: var(--tinta); }
-  .borda { position: absolute; inset: 100% 0 auto; height: 30px; pointer-events: none; }
-  .marca { display: flex; align-items: center; gap: 10px; font: 650 1.125rem var(--titulo); text-decoration: none; }
+  header { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 24px; padding: 8px max(var(--margem), calc(50vw - 540px)); background: var(--tinta); }
+  .borda { position: absolute; inset: 100% 0 auto; height: 32px; pointer-events: none; }
+  .marca { display: flex; align-items: center; gap: 8px; min-width: 44px; min-height: 44px; font: 650 1.125rem var(--titulo); text-decoration: none; }
   nav { display: flex; gap: 4px; }
-  nav a { padding: 10px 12px; font-weight: 650; text-decoration: none; color: var(--fraco); border-radius: 10px; }
+  nav a { padding: 12px; font-weight: 650; text-decoration: none; color: var(--creme); border-radius: var(--r-p); }
   nav a[aria-current] { color: var(--creme); box-shadow: inset 0 -2px var(--laranja); border-radius: 0; }
-  main { max-width: 1120px; margin: 0 auto; padding: 52px 20px 96px; }
+  main { max-width: calc(1080px + 2 * var(--margem)); margin: 0 auto; padding: 48px var(--margem) 96px; }
   @media (max-width: 520px) { .marca span { display: none; } header { gap: 12px; } }
 </style>

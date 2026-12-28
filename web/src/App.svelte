@@ -19,6 +19,16 @@
   }
   ver();
 
+  // Volta para o topo a cada recado, senão ele fica escondido atrás de uma folha aberta.
+  let pilha = $state<HTMLElement>();
+  $effect(() => {
+    if (!pilha?.showPopover) return;
+    const n = recados.lista.length, aberta = pilha.matches(":popover-open");
+    if (aberta && (!n || document.querySelector("dialog[open]"))) pilha.hidePopover();
+    if (n && !pilha.matches(":popover-open")) pilha.showPopover();
+    if (!n) recados.segura = false;
+  });
+
   const partes = $derived(rota.caminho.split("/").filter(Boolean));
   const convite = $derived(partes[0] === "e" ? (partes[1] ?? "") : "");
   const evento = $derived(Number(partes[1]) || 0);
@@ -38,14 +48,19 @@
   <Entrada codigo={convite} anfitriao={["anfitriao", "palco"].includes(partes[0] ?? "")} nome={eu.nome ?? ""} admin={eu.papel === "admin"} pronto={ver} />
 {/if}
 
-<div class="recados" role="status">
-  {#each recados.lista as r (r.id)}<p class={{ ruim: r.ruim }}><span>{r.texto}</span>{#if r.acao}<button onclick={() => { r.acao?.fazer(); recados.tirar(r.id); }}>{r.acao.nome}</button>{/if}</p>{/each}
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="recados" role="status" popover="manual" bind:this={pilha} onpointerenter={() => (recados.segura = true)} onpointerleave={() => (recados.segura = false)}
+  onfocusin={() => (recados.segura = true)} onfocusout={() => (recados.segura = false)}>
+  {#each recados.lista as r, i (r.id)}<p class={{ ruim: r.ruim }} style:--atras={recados.lista.length - 1 - i}><span>{r.texto}</span>{#if r.acao}<button onclick={() => { r.acao?.fazer(); recados.tirar(r.id); }}>{r.acao.nome}</button>{/if}</p>{/each}
 </div>
 
 <style>
   .espera { min-height: 100dvh; display: grid; place-items: center; padding: 24px; color: var(--fraco); }
-  .recados { position: fixed; z-index: 100; inset: auto 16px calc(140px + env(safe-area-inset-bottom)); display: grid; gap: 8px; justify-items: center; pointer-events: none; }
-  .recados p { max-width: 480px; padding: 12px 18px; border-radius: 16px; background: var(--tinta); color: var(--creme); display: flex; align-items: center; gap: 4px; font-weight: 600; box-shadow: 0 8px 32px #07080f40; animation: entra 0.25s var(--sai); }
-  .recados .ruim { background: #a3201a; color: #fff; }
-  .recados button { pointer-events: auto; min-height: 44px; margin: -10px -12px -10px 0; padding: 0 14px; color: var(--laranja); font-weight: 700; }
+  .recados { position: fixed; z-index: 100; inset: auto 0 calc(var(--base, 8px) + 16px); width: fit-content; max-width: calc(100% - 32px); margin: 0 auto; padding: 0; border: 0; background: none; overflow: visible; }
+  .recados:popover-open, .recados:not([popover]) { display: grid; justify-items: center; }
+  p { grid-area: 1 / 1; align-self: end; max-width: 480px; min-height: 48px; padding: 8px 16px; border-radius: var(--r-g); background: var(--aviso); color: var(--creme); display: flex; align-items: center; gap: 8px; font-weight: 600; box-shadow: 0 8px 24px #07080f40; animation: entra 0.25s var(--sai);
+    translate: 0 calc(var(--atras) * -8px); scale: calc(1 - var(--atras) * 0.04); transition: translate 0.2s var(--sai), scale 0.2s var(--sai); }
+  .ruim { background: #a3201a; color: #fff; }
+  .recados:is(:hover, :focus-within) p { grid-area: auto; translate: 0; scale: 1; margin-top: 8px; }
+  button { min-height: 44px; margin: -4px -12px -4px 0; padding: 0 12px; color: var(--laranja); font-weight: 700; }
 </style>

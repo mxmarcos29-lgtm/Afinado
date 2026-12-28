@@ -193,7 +193,7 @@ def criar_app() -> FastAPI:
         e = b.um("SELECT * FROM eventos WHERE codigo=?", codigo.strip().upper())
         if not e:
             freio_codigo.passou(ip(req))
-            raise erro(404, "Código não encontrado. Confira com quem convidou você.")
+            raise erro(404, "Código não encontrado.")
         return e
 
     @app.get("/api/convite/{codigo}")

@@ -81,22 +81,25 @@
 
 <svelte:document onvisibilitychange={voltou} />
 
-<div class="mic">
-  {#if ligado}
+{#if ligado}
+  <div>
     <div class="nivel" aria-hidden="true"><i style:width="{nivel * 100}%"></i></div>
-    <p><strong>{minhaVez ? "Ouvindo você." : "Microfone pronto."}</strong> {minhaVez ? "Segure o celular perto da boca." : "Começa a ouvir sozinho na sua vez."}</p>
-    <button class="desliga" onclick={() => { jaLigou = false; desligar(); }}>Desligar</button>
-  {:else}
-    <button class="botao forte" disabled={abrindo} onclick={() => ligar()}><Mic size={22} /> Usar este celular como microfone</button>
-    {#if erro}<p class="erro" role="alert">{erro}</p>{:else}<p>Só para dar a nota. Sua voz não toca nas caixas nem é gravada.</p>{/if}
-  {/if}
-</div>
+    <div class="lado"><p><strong>{minhaVez ? "Ouvindo você." : "Microfone pronto."}</strong>{#if minhaVez}{" "}Segure perto da boca.{/if}</p>
+      <button aria-label="Desligar o microfone" onclick={() => { jaLigou = false; desligar(); }}>Desligar</button></div>
+  </div>
+{:else}
+  <div>
+    <button class="botao" disabled={abrindo} onclick={() => ligar()}><Mic size={20} /> Usar celular como microfone</button>
+    <p class={{ erro }} role={erro ? "alert" : undefined}>{erro || "Só para a nota. A voz não é tocada nem gravada."}</p>
+  </div>
+{/if}
 
 <style>
-  .mic { display: grid; gap: 10px; }
-  .botao { min-height: 56px; padding: 0 16px; }
-  .nivel { height: 14px; border-radius: 7px; background: #07080f2e; overflow: hidden; }
+  div { display: grid; gap: 8px; }
+  .botao { min-height: 48px; background: var(--tinta); color: var(--creme); }
+  .nivel { height: 8px; border-radius: 4px; background: #07080f2e; overflow: hidden; }
   .nivel i { display: block; height: 100%; background: var(--tinta); transition: width 60ms linear; }
-  .desliga { justify-self: start; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
+  .lado { display: flex; align-items: center; justify-content: space-between; }
+  .lado button { min-height: 44px; margin-right: -8px; padding: 0 8px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
   .erro { font-weight: 650; }
 </style>

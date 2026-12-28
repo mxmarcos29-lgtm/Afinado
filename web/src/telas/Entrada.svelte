@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { MediaQuery } from "svelte/reactivity";
   import { api, dia, ler, type Evento } from "../lib/api";
-  import { CARTAZ } from "../lib/cores";
+  import { CARTAZ, TINTA } from "../lib/cores";
   import { rota } from "../lib/rota.svelte";
   import Grao from "../partes/Grao.svelte";
 
@@ -11,6 +12,8 @@
   let digitado = $state(codigo), nome = $state(admin ? "" : inicial), senha = $state("");
   let evento = $state.raw<Pick<Evento, "id" | "nome" | "data" | "estado"> | null>(null);
   let erro = $state(""), indo = $state(false);
+  const escuro = new MediaQuery("prefers-color-scheme: dark");
+  const limpar = () => (erro = "");
 
   async function fazer(f: () => Promise<void>) {
     erro = "";
@@ -38,50 +41,55 @@
   if (codigo) procurar();
 </script>
 
-<div class="fundo"><Grao forma="arco" paradas={CARTAZ} cx={1.25} cy={1.2} raio={0.72} /></div>
+{#snippet aviso()}<p class="erro" id="erro" role="alert">{erro}</p>{/snippet}
+
+<div class="fundo">{#key escuro.current}<Grao forma="arco" paradas={escuro.current ? [[0, TINTA], ...CARTAZ.slice(1)] : CARTAZ} cx={1.25} cy={1.2} raio={0.72} />{/key}</div>
 <main>
-  <p class="marca"><img src="/icone.svg" alt="" width="36" height="36" /> Cantoria</p>
+  <p class="marca">{#if escuro.current}<img src="/marca.svg" alt="" width="31" height="24" />{:else}<img src="/icone.svg" alt="" width="32" height="32" />{/if} Cantoria</p>
   {#if anfitriao}
-    <h1>Entrar como anfitrião</h1>
     <form onsubmit={(e) => { e.preventDefault(); logar(); }}>
-      <label class="campo"><span>Senha</span><input type="password" bind:value={senha} autocomplete="current-password" required /></label>
-      {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
+      <h1><label for="senha">Senha do anfitrião</label></h1>
+      <input id="senha" type="password" bind:value={senha} oninput={limpar} autocomplete="current-password" required aria-invalid={!!erro} aria-describedby="erro" />
+      {@render aviso()}
       <button class="botao forte" disabled={indo}>Entrar</button>
     </form>
-    <button class="botao limpo" onclick={() => rota.ir("/")}>Tenho um código de evento</button>
+    <button class="botao outra" onclick={() => rota.ir("/")}>Usar código do evento</button>
   {:else if evento}
-    <div>
-      <h1>{evento.nome}</h1>
-      {#if evento.data}<p class="fraco quando">{dia(evento.data)}</p>{/if}
-    </div>
     <form onsubmit={(e) => { e.preventDefault(); entrar(); }}>
-      <label class="campo"><span>Seu nome, como vai aparecer no palco</span>
-        <input bind:value={nome} maxlength="40" autocomplete="given-name" required /></label>
-      {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-      <button class="botao forte" disabled={indo || !nome.trim()}>Escolher músicas</button>
+      <h1>{evento.nome}</h1>
+      <p class="quando">{dia(evento.data)}</p>
+      <label class="campo"><span>Seu nome</span>
+        <input bind:value={nome} oninput={limpar} maxlength="40" autocomplete="given-name" required aria-invalid={!!erro} aria-describedby="erro" /></label>
+      {@render aviso()}
+      <button class="botao forte" disabled={indo || !nome.trim()}>Entrar no evento</button>
     </form>
+  {:else if codigo && indo}
+    <div class="ossos" role="status"><span class="so-leitor">Carregando</span><span class="osso" style:height="3.5rem"></span><span class="osso" style:height="48px"></span><span class="osso" style:height="44px"></span></div>
   {:else}
-    <h1>Escolha o que vai cantar antes de a festa começar</h1>
     <form onsubmit={(e) => { e.preventDefault(); procurar(); }}>
-      <label class="campo"><span>Código do evento</span>
-        <input class="codigo" bind:value={digitado} oninput={() => { if (digitado.trim().length === 6 && !indo) procurar(); }} maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" required /></label>
-      {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
-      <button class="botao forte" disabled={indo}>Continuar</button>
+      <h1><label for="codigo">Código do evento</label></h1>
+      <input id="codigo" class="codigo" bind:value={digitado} oninput={() => { limpar(); if (digitado.trim().length === 6 && !indo) procurar(); }} maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" required aria-invalid={!!erro} aria-describedby="erro" />
+      {@render aviso()}
+      <button class="botao forte" disabled={indo}>Abrir evento</button>
     </form>
-    <button class="botao limpo" onclick={() => rota.ir("/anfitriao")}>Sou o anfitrião</button>
+    <button class="botao outra" onclick={() => rota.ir("/anfitriao")}>Entrar como anfitrião</button>
   {/if}
 </main>
 
 <style>
-  main { min-height: 100dvh; max-width: 440px; margin: 0 auto; padding: 32px 24px calc(32px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 28px; position: relative; }
-  .marca { display: flex; align-items: center; gap: 10px; font: 650 1.25rem var(--titulo); }
+  main { min-height: 100dvh; max-width: 440px; margin: 0 auto; padding: 32px var(--margem) calc(32px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 32px; position: relative; }
+  .marca { display: flex; align-items: center; gap: 8px; min-height: 32px; font: 650 1.125rem var(--titulo); }
   .fundo { position: fixed; inset: 0; }
-  h1 { font-size: clamp(2.75rem, 13vw, 3.75rem); margin-top: 3vh; }
-  input:not(:focus) { background: #fffaf2; }
-  .quando { margin-top: 10px; font-size: 1.125rem; }
-  form { display: grid; gap: 16px; }
+  h1 { font-size: clamp(2.5rem, 12vw, 3.5rem); margin-bottom: 8px; overflow-wrap: anywhere; }
+  form, .ossos { display: grid; gap: 8px; }
+  .ossos { gap: 24px; }
+  input { background: var(--alto); border-color: var(--linha); }
+  input[aria-invalid="true"] { border-color: var(--erro); animation: nao 0.35s; }
+  @keyframes nao { 20%, 60% { translate: -6px; } 40%, 80% { translate: 6px; } }
   .codigo { font: 700 1.75rem var(--titulo); letter-spacing: 0.18em; text-transform: uppercase; min-height: 64px; }
-  .erro { color: var(--erro); }
-  .limpo { align-self: start; background: var(--creme); }
+  /* O lugar do erro já existe: quando ele chega, o botão não desce. */
+  .erro { color: var(--erro); font-weight: 600; min-height: 24px; }
+  .quando { margin-bottom: 24px; }
   .campo > span { color: var(--texto); }
+  .outra { align-self: start; background: var(--alto); }
 </style>

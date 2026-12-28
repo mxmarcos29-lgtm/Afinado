@@ -15,13 +15,13 @@
 </dialog>
 
 <style>
-  dialog { border: 0; padding: 0; color: var(--texto); background: var(--alto); width: 100%; max-width: 480px; max-height: 88dvh; margin: auto auto 0; border-radius: 24px 24px 0 0; overflow-y: auto; overscroll-behavior: contain; animation: sobe 0.35s var(--sai); }
+  dialog { border: 0; padding: 0; color: var(--texto); background: var(--alto); width: 100%; max-width: 480px; max-height: 88dvh; margin: auto auto 0; border-radius: var(--r-g) var(--r-g) 0 0; overflow-y: auto; overscroll-behavior: contain; animation: sobe 0.3s var(--sai); }
   .larga { max-width: 720px; }
   dialog::backdrop { background: #07080fb3; animation: some 0.2s; }
-  .dentro { padding: 20px 20px calc(24px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .dentro { padding: 16px var(--margem) calc(24px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
   header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   header .icone { margin: -8px -8px -8px 0; }
   @keyframes sobe { from { translate: 0 60px; opacity: 0; } }
   @keyframes some { from { opacity: 0; } }
-  @media (min-width: 720px) { dialog { margin: auto; border-radius: 24px; } }
+  @media (min-width: 720px) { .dentro { padding: 24px; } dialog { margin: auto; border-radius: var(--r-g); } }
 </style>

@@ -51,13 +51,13 @@ async function palco(ev) {
   if (process.env.VER) p.on("response", async (r) => { if (r.request().method() === "POST") console.log("tv", r.url().split("/").pop(), r.request().postData(), r.status()); });
   p.on("websocket", (w) => w.on("framereceived", (f) => { if (String(f.payload).includes('"canto"')) p.cantos++; }));
   await p.goto(`${url}/palco/${ev.id}`);
-  await p.getByRole("button", { name: "Abrir o palco" }).click();
+  await p.getByRole("button", { name: "Abrir palco" }).click();
   return p;
 }
 let passo = "";
 const certo = (ok, o) => { if (!ok) throw new Error(o); };
 const recebe = async (p, o) => { passo = o; const n = p.cantos; await p.waitForTimeout(1500); certo(p.cantos - n > 5, `${o}: chegaram ${p.cantos - n}`); };
-const usar = (p) => p.getByRole("button", { name: /Usar este celular/ });
+const usar = (p) => p.getByRole("button", { name: /Usar celular/ });
 
 const provas = {
   async "código, pedido com um toque, toque duplo e desfazer"() {
@@ -81,7 +81,7 @@ const provas = {
     await p.getByRole("button", { name: /^Minhas/ }).click();
     await p.getByRole("button", { name: /Amanheceu/ }).click();
     await p.getByRole("dialog").getByRole("textbox").fill("Duda e Léo");
-    await p.getByRole("button", { name: "Salvar" }).click();
+    await p.getByRole("button", { name: "Salvar nome" }).click();
     await p.waitForTimeout(500);
     certo((await ev.pedidos()).some((f) => f.cantor === "Duda e Léo"), "não trocou quem canta");
   },
@@ -110,9 +110,9 @@ const provas = {
     let cai = true;
     await p.route("**/api/youtube**", (r) => (cai ? r.fulfill({ status: 502, json: { detail: "O YouTube não respondeu." } }) : r.continue()));
     await p.getByLabel("Buscar música").fill("forró");
-    await p.getByRole("button", { name: "Tentar de novo" }).waitFor();
+    await p.getByRole("button", { name: "Buscar de novo" }).waitFor();
     cai = false;
-    await p.getByRole("button", { name: "Tentar de novo" }).click();
+    await p.getByRole("button", { name: "Buscar de novo" }).click();
     await p.getByRole("button", { name: /Forró do Portão/ }).waitFor();
   },
   async "limite de músicas por pessoa"() {
@@ -137,6 +137,47 @@ const provas = {
     await p.keyboard.press("Enter");
     await p.waitForTimeout(700);
     certo((await ev.pedidos())[0]?.cantor === "Tia Lu", "pedido do anfitrião");
+  },
+  async "a lista não se mexe quando chega a vez"() {
+    const ev = await novoEvento("Prova 8"), p = await celular(ev, "Noa");
+    await p.pedir(m1);
+    const item = p.locator(".tela").getByRole("button", { name: /Lua Cheia/ }).first();
+    await item.waitFor();
+    const antes = (await item.boundingBox()).y, tv = await palco(ev);
+    await usar(p).waitFor();
+    await tv.getByRole("button", { name: "Cantar agora" }).click();
+    await p.getByText("É a sua vez").waitFor();
+    const depois = (await item.boundingBox()).y;
+    certo(antes === depois, `a lista andou ${depois - antes}px`);
+  },
+  async "fila só pelo teclado, copiar em http e aviso por cima da ficha"() {
+    const ev = await novoEvento("Prova 9"), p = await (await b.newContext({ storageState: logado, viewport: { width: 1280, height: 800 } })).newPage();
+    p.on("pageerror", (e) => erros.push(e.message));
+    await p.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));
+    for (const [musica, cantor] of [[+m1, "Um"], [+m2, "Dois"]]) await casa.request.post(`${url}/api/eventos/${ev.id}/pedidos`, { data: { musica, cantor }, headers });
+    await p.goto(`${url}/evento/${ev.id}`);
+    await p.getByRole("button", { name: /^2 / }).focus();
+    await p.keyboard.press("Enter");
+    certo((await p.evaluate(() => document.activeElement.textContent)).includes("Cantar em seguida"), "o foco não entrou no menu");
+    await p.keyboard.press("Enter");
+    await p.waitForTimeout(500);
+    certo((await ev.pedidos())[0].cantor === "Dois", "não passou para a frente");
+    await p.getByRole("button", { name: /^1 / }).focus();
+    await p.keyboard.press("Enter");
+    await p.keyboard.press("Escape");
+    certo(await p.evaluate(() => document.activeElement.getAttribute("aria-expanded") === "false"), "o foco não voltou para a linha");
+    await p.getByRole("button", { name: "Copiar link" }).click();
+    await p.getByRole("button", { name: "Link copiado" }).waitFor();
+    await p.getByRole("button", { name: "Mudar regras" }).click();
+    await p.getByLabel("Nome").fill("Prova 9b");
+    await p.keyboard.press("Tab");
+    const aviso = p.locator(".recados p");
+    await aviso.waitFor();
+    certo(await aviso.evaluate((e) => { const r = e.getBoundingClientRect(); return e.closest(":popover-open") && r.bottom <= innerHeight; }), "o aviso ficou atrás da ficha");
+    await p.getByRole("button", { name: "Apagar evento" }).click();
+    certo(await p.evaluate(() => document.activeElement.textContent === "Cancelar"), "apagar não ofereceu cancelar");
+    await p.getByRole("button", { name: "Apagar evento" }).click();
+    await p.waitForURL(url + "/");
   },
   async "microfone negado, rede caindo, página recarregada e a vez passando"() {
     const ev = await novoEvento("Prova 7"), ana = await celular(ev, "Ana", { mic: "negado-uma-vez" }), bia = await celular(ev, "Bia");
@@ -177,7 +218,7 @@ const provas = {
     await bia.getByText("Microfone pronto.").waitFor();
     // a TV recarrega: a Ana não perde a vez
     await tv.reload();
-    await tv.getByRole("button", { name: "Abrir o palco" }).click();
+    await tv.getByRole("button", { name: "Abrir palco" }).click();
     await tv.getByRole("button", { name: "Cantar agora" }).waitFor();
     certo((await ev.pedidos())[0].cantor === "Ana", "TV recarregada pulou a Ana");
     await tv.getByRole("button", { name: "Cantar agora" }).click();

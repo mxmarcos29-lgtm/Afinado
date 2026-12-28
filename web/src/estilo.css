@@ -15,8 +15,14 @@
   --acao: var(--tinta);
   --sobre-acao: var(--creme);
   --erro: #b3251b;
+  --aviso: var(--tinta);
   --titulo: "Host Grotesk Variable", system-ui, sans-serif;
   --corpo: "Host Grotesk Variable", system-ui, sans-serif;
+  /* Espaços: 4, 8, 12, 16, 24, 32 e 48. Raios: capa, campo e cartão; botão é sempre redondo. */
+  --margem: 16px;
+  --r-p: 8px;
+  --r-m: 12px;
+  --r-g: 24px;
   --sai: cubic-bezier(0.16, 1, 0.3, 1);
   color-scheme: light;
 }
@@ -31,12 +37,13 @@
   --acao: var(--laranja);
   --sobre-acao: var(--tinta);
   --erro: #ff9b8f;
+  --aviso: #252732;
   color: var(--texto);
   color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; }
 html { background: var(--fundo); -webkit-text-size-adjust: 100%; }
-body { font: 500 16px/1.45 var(--corpo); color: var(--texto); -webkit-font-smoothing: antialiased; overscroll-behavior-y: none; }
+body { font: 500 16px/1.45 var(--corpo); color: var(--texto); -webkit-font-smoothing: antialiased; }
 h1, h2, h3 { font-family: var(--titulo); font-weight: 650; line-height: 1.04; letter-spacing: -0.04em; text-wrap: balance; }
 h1 { font-size: 2rem; }
 h2 { font-size: 1.375rem; }
@@ -47,7 +54,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; touch-action:
 button:disabled { cursor: default; opacity: 0.45; }
 a { color: inherit; }
 ul, ol { list-style: none; padding: 0; }
-:focus-visible { outline: 2px solid var(--destaque); outline-offset: 2px; border-radius: 6px; }
+:focus-visible { outline: 2px solid var(--destaque); outline-offset: 2px; border-radius: var(--r-p); }
 .fraco { color: var(--fraco); }
 .pequeno { font-size: 0.875rem; }
 .num { font-variant-numeric: tabular-nums; }
@@ -55,7 +62,7 @@ ul, ol { list-style: none; padding: 0; }
 .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .botao {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 16px;
   border-radius: 99px; font-weight: 650; background: var(--mais); white-space: nowrap; text-decoration: none;
   transition: background 0.15s, scale 0.15s var(--sai);
 }
@@ -69,18 +76,25 @@ ul, ol { list-style: none; padding: 0; }
   .botao.forte:hover:not(:disabled) { background: color-mix(in srgb, var(--acao), var(--creme) 16%); }
   .botao.limpo:hover:not(:disabled), .icone:hover:not(:disabled) { background: color-mix(in srgb, currentColor 11%, transparent); }
 }
-.campo { display: grid; gap: 6px; }
+.campo { display: grid; gap: 8px; }
 .campo > span { font-size: 0.875rem; color: var(--fraco); }
 input:not([type="checkbox"], [type="range"]), textarea, select {
-  width: 100%; min-height: 48px; padding: 10px 14px; border: 1px solid transparent; border-radius: 12px; background: var(--mais);
+  width: 100%; min-height: 48px; padding: 8px 12px; border: 2px solid transparent; border-radius: var(--r-m); background: var(--mais);
 }
-input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; border-color: var(--destaque); border-radius: 12px; }
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; border-color: var(--destaque); border-radius: var(--r-m); }
 ::placeholder { color: var(--fraco); opacity: 1; }
 textarea { resize: vertical; line-height: 1.5; }
-input[type="range"] { accent-color: var(--destaque); width: 100%; height: 32px; }
+input[type="range"] { accent-color: var(--destaque); width: 100%; height: 40px; }
 input[type="checkbox"] { accent-color: var(--destaque); width: 20px; height: 20px; flex: none; }
-.marcar { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; cursor: pointer; }
+.marcar { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; cursor: pointer; }
 .marcar small { display: block; font-size: 0.875rem; color: var(--fraco); }
 
+.item { position: relative; }
+/* A linha inteira responde. O fundo passa da margem para o texto continuar alinhado com o título. */
+.toda { width: calc(100% + 16px); margin: 0 -8px; padding: 8px; border-radius: var(--r-m); text-align: left; text-decoration: none; transition: background 0.15s; }
+.toda:active { background: var(--mais); }
+@media (hover: hover) { .toda:hover { background: color-mix(in srgb, var(--mais), transparent 40%); } }
+.osso { display: block; background: var(--mais); border-radius: var(--r-p); }
+
 @keyframes entra { from { opacity: 0; translate: 0 12px; } }
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; } }

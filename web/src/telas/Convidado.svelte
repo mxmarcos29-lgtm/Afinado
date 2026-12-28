@@ -1,19 +1,23 @@
 <script lang="ts">
   import Check from "@lucide/svelte/icons/check";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ListMusic from "@lucide/svelte/icons/list-music";
   import Minus from "@lucide/svelte/icons/minus";
   import Music from "@lucide/svelte/icons/music";
   import Plus from "@lucide/svelte/icons/plus";
   import Search from "@lucide/svelte/icons/search";
-  import Trash from "@lucide/svelte/icons/trash-2";
   import Trophy from "@lucide/svelte/icons/trophy";
   import User from "@lucide/svelte/icons/user-round";
   import { onDestroy } from "svelte";
+  import { fade } from "svelte/transition";
+  import { flip } from "svelte/animate";
   import { SvelteSet } from "svelte/reactivity";
   import { api, capa, dia, ler, tempo, tomTexto, virgula, type Eu, type Musica, type Pedido, type Video } from "../lib/api";
   import { AZUL, BRASA, TINTA } from "../lib/cores";
+  import { andando, saindo } from "../lib/mover";
   import { recados, rota } from "../lib/rota.svelte";
   import { Vivo } from "../lib/vivo.svelte";
+  import Esqueleto from "../partes/Esqueleto.svelte";
   import Folha from "../partes/Folha.svelte";
   import Grao from "../partes/Grao.svelte";
   import MicCelular from "../partes/MicCelular.svelte";
@@ -40,9 +44,17 @@
   const palcoAberto = $derived(e?.estado === "ao_vivo" || !!vivo.tocando);
   $effect(() => { if (minhaVez) navigator.vibrate?.([200, 100, 200]); });
 
+  const vezTexto = $derived(faltam < 0 || !palcoAberto ? "" : faltam === 0 ? "Você é a próxima pessoa" : faltam === 1 ? "Falta uma música para a sua vez" : `Faltam ${faltam} músicas para a sua vez`);
+  // O que chega na hora (sua vez, quem canta) fica num painel fixo embaixo: a lista nunca pula sob o dedo.
+  let doca = $state(0);
+  $effect(() => {
+    document.documentElement.style.setProperty("--base", `${doca}px`);
+    return () => document.documentElement.style.removeProperty("--base");
+  });
+
   let aba = $state<"musicas" | "fila" | "minhas" | "notas">("musicas");
   let busca = $state("");
-  let biblioteca = $state.raw<Musica[]>([]), videos = $state.raw<Video[]>([]);
+  let biblioteca = $state.raw<Musica[] | null>(null), videos = $state.raw<Video[]>([]);
   let buscando = $state(false), falhaBusca = $state(""), buscada = $state("");
   let vez = 0;
 
@@ -79,7 +91,7 @@
   const prontas = $derived(fila.filter((p) => p.dados?.estado === "pronta").length);
   $effect(() => { void prontas; filtrar(busca.trim()); });
 
-  const online = $derived(videos.filter((v) => !biblioteca.some((m) => m.video === v.video)));
+  const online = $derived(videos.filter((v) => !biblioteca?.some((m) => m.video === v.video)));
 
   type Escolha = { musica?: Musica; video?: Video };
   let escolha = $state.raw<Escolha | null>(null);
@@ -90,11 +102,12 @@
   const meusVideos = $derived(new Set(minhas.map((p) => p.dados?.video ?? p.video)));
   const deOutros = $derived(new Map(fila.filter((p) => p.estado !== "cantando" && !minhas.includes(p)).map((p) => [p.dados?.video ?? p.video, p.cantor])));
   const indo = new SvelteSet<string>();
+  const naMinha = (video: string) => meusVideos.has(video) || indo.has(video);
   let trocando = $state.raw<Pedido | null>(null);
 
   const mandar = (x: Escolha, quem: string) => api<{ id: number; pendente: boolean }>("POST", `/eventos/${evento}/pedidos`,
     { cantor: quem, ...(x.musica ? { musica: x.musica.id } : { video: x.video!.video, titulo: x.video!.titulo, canal: x.video!.canal }) });
-  /** Um toque e está na fila. O anfitrião pede por outras pessoas, então ele escolhe o nome antes. */
+  /** Um toque e está na fila: marca na hora e desmarca se o servidor recusar. O anfitrião pede por outras pessoas, então ele escolhe o nome antes. */
   async function tocar(x: Escolha) {
     if (eu.papel === "admin") { escolha = x; cantor = ""; return; }
     const video = (x.musica ?? x.video!).video;
@@ -118,32 +131,93 @@
     if (await recados.tentar(() => mandar(escolha!, cantor), "Música na fila.")) escolha = null;
     enviando = false;
   }
-  const tirar = (p: Pedido) => recados.tentar(() => api("DELETE", `/eventos/${evento}/pedidos/${p.id}`), "Música retirada.");
+  const tirar = (p: Pedido) => recados.tentar(() => api("DELETE", `/eventos/${evento}/pedidos/${p.id}`), "Música retirada.").then((deu) => { if (deu) trocando = null; });
   const controle = (acao: string, valor: number) => recados.tentar(() => api("POST", `/eventos/${evento}/controle`, { acao, valor }));
+  let saindoDaqui = $state(false);
   const deixar = async () => {
-    if (eu.papel === "admin") { rota.ir(`/evento/${evento}`); return; }
-    if (!confirm("Sair do evento neste aparelho? Seus pedidos continuam na fila, mas você não poderá mais mexer neles.")) return;
     if (await recados.tentar(() => api("POST", "/sair"))) { await sair(); rota.ir("/"); }
   };
   const ABAS = [["musicas", "Músicas", Music], ["fila", "Fila", ListMusic], ["minhas", "Minhas", User], ["notas", "Notas", Trophy]] as const;
 </script>
 
-{#if cantando?.dados}<div class="fundo" style:background-image="url({capa(cantando.dados)})"></div>{/if}
-
 <div class="tela">
   <header>
-    <div class="corta"><h1 class="corta">{e?.nome ?? "…"}</h1>{#if e?.data && e.estado === "aberto"}<p class="fraco pequeno">{dia(e.data)}</p>{/if}</div>
-    <button class="botao limpo pequeno fraco" onclick={deixar}>{eu.papel === "admin" ? "Voltar" : "Sair"}</button>
+    <div class="corta"><h1 class="corta">{#if e}{e.nome}{:else}<span class="osso" style:height="1.04em" style:width="200px"></span>{/if}</h1>{#if e?.data && e.estado === "aberto"}<p class="fraco pequeno">{dia(e.data)}</p>{/if}</div>
+    <button class="botao limpo" onclick={() => { if (eu.papel === "admin") rota.ir(`/evento/${evento}`); else saindoDaqui = true; }}>{eu.papel === "admin" ? "Voltar" : "Sair"}</button>
   </header>
 
-  {#if !vivo.ligado && vivo.estado}<p class="faixa" role="status">Reconectando…</p>{/if}
-  {#if e?.estado === "encerrado"}<p class="faixa">Este evento terminou. Obrigado por cantar.</p>{/if}
+  {#if e?.estado === "encerrado"}<p><strong>Evento encerrado</strong></p>{/if}
 
+  {#if aba === "musicas"}
+    <form class="busca" role="search" onsubmit={(x) => { x.preventDefault(); procurar(); (document.activeElement as HTMLElement)?.blur(); }}>
+      <Search size={20} />
+      <input type="search" bind:value={busca} placeholder="Música, artista ou link do YouTube" aria-label="Buscar música" enterkeyhint="search" autocomplete="off" />
+    </form>
+    {#if !biblioteca}<Esqueleto linhas={6} />
+    {:else}
+      {#if biblioteca.length}
+        <section>
+          <h2>Biblioteca</h2>
+          <ul>{#each biblioteca as m (m.id)}
+            <li><LinhaMusica {m} clicar={() => tocar({ musica: m })}>
+              {#snippet fim()}{@render marca(m.video)}{/snippet}
+            </LinhaMusica></li>
+          {/each}</ul>
+        </section>
+      {/if}
+      {#if busca.trim().length >= 3}
+        <section>
+          <h2>No YouTube</h2>
+          {#if falhaBusca}<p>{falhaBusca} <button class="botao" onclick={() => procurar()}>Buscar de novo</button></p>
+          {:else if buscando || buscada !== busca.trim()}<Esqueleto linhas={4} />
+          {:else if !online.length}<p class="fraco">Nada novo com esse nome. Tente só o título ou só o artista.</p>
+          {:else}<ul>{#each online as v (v.video)}
+            <li><LinhaMusica {v} clicar={() => tocar({ video: v })}>
+              {#snippet fim()}{@render marca(v.video)}{/snippet}
+            </LinhaMusica></li>
+          {/each}</ul>{/if}
+        </section>
+      {:else if !busca && !biblioteca.length}
+        <p class="fraco">Busque a música que você quer cantar.</p>
+      {/if}
+    {/if}
+  {:else if !vivo.estado}<Esqueleto linhas={6} />
+  {:else if aba === "fila"}
+    {#if cantando}<section><h2>No palco</h2><LinhaMusica m={cantando.dados} quem={cantando.cantor} /></section>{/if}
+    <section><h2>Próximas</h2>
+      {#if espera.length}<ul>{#each espera as p, i (p.id)}<li out:fade={saindo()} animate:flip={andando()}><LinhaMusica m={p.dados} titulo={p.titulo ?? ""} quem={p.cantor} numero={i + 1} /></li>{/each}</ul>
+      {:else}<p class="fraco">A fila está vazia.</p>{/if}
+    </section>
+  {:else if aba === "minhas"}
+    <section><div class="titulo"><h2>Minhas músicas</h2>{#if e && eu.papel !== "admin"}<span class="fraco num">{minhas.length} de {e.max_por_pessoa}</span>{/if}</div>
+      {#if minhas.length}
+        <ul>{#each minhas as p (p.id)}
+          <li out:fade={saindo()} animate:flip={andando()}><LinhaMusica m={p.estado === "pendente" ? null : p.dados} titulo={p.titulo ?? p.dados?.titulo ?? ""} quem={p.cantor === eu.nome ? "" : p.cantor} clicar={() => { trocando = p; cantor = p.cantor; }}>
+            {#snippet fim()}<ChevronRight size={20} />{/snippet}
+          </LinhaMusica></li>
+        {/each}</ul>
+      {:else}<p class="fraco">Você ainda não escolheu nenhuma música.</p><button class="botao forte" onclick={() => (aba = "musicas")}>Escolher músicas</button>{/if}
+    </section>
+  {:else}
+    <section><h2>Melhores notas</h2>
+      {#if vivo.estado.notas.length}
+        <ol class="notas">{#each vivo.estado.notas as n, i (n.id)}
+          <li><span class="num pos fraco">{i + 1}</span><span class="corta"><strong>{n.cantor}</strong><br /><span class="pequeno fraco">{n.titulo}</span></span><b class="num nota">{virgula(n.nota)}</b></li>
+        {/each}</ol>
+      {:else}<p class="fraco">Ninguém cantou ainda.</p>{/if}
+    </section>
+  {/if}
+</div>
+
+{#if !vivo.ligado && vivo.estado}<p class="caiu" role="status">Reconectando…</p>{/if}
+
+<nav class="noite" bind:clientHeight={doca}>
+  <div class="borda"><Grao paradas={[[0.38, null], [0.5, AZUL], [0.9, TINTA]]} ruido={0.11} /></div>
   {#if minhaVez || ofereceMic}
     <section class="vez">
       <Grao paradas={BRASA} ruido={0.09} curva={-0.25} />
-      <h2>{minhaVez ? "É a sua vez" : "Você é a próxima pessoa"}</h2>
-      <p class="qual">{(minhaVez ? cantando : minhas[0])?.dados?.titulo}</p>
+      <div><h2>{minhaVez ? "É a sua vez" : "Você é a próxima pessoa"}</h2>
+        <p class="corta">{(minhaVez ? cantando : minhas[0])?.dados?.titulo}</p></div>
       {#if ofereceMic}<MicCelular {vivo} {minhaVez} />{/if}
       {#if minhaVez && vivo.tocando}
         <div class="controle"><span>Tom</span>
@@ -155,167 +229,97 @@
         {/if}
       {/if}
     </section>
-  {:else if faltam >= 0 && palcoAberto}
-    <p class="faixa">{faltam === 0 ? "Você é a próxima pessoa. Vá para perto do palco." : faltam === 1 ? "Falta uma música para a sua vez." : `Faltam ${faltam} músicas para a sua vez.`}</p>
-  {/if}
-
-  {#if aba === "musicas"}
-    <form class="busca" role="search" onsubmit={(x) => { x.preventDefault(); procurar(); (document.activeElement as HTMLElement)?.blur(); }}>
-      <Search size={20} />
-      <input type="search" bind:value={busca} placeholder="Música, artista ou link do YouTube" aria-label="Buscar música" enterkeyhint="search" autocomplete="off" />
-    </form>
-    {#if biblioteca.length}
-      <section>
-        <h2>{busca.trim() ? "Já preparadas" : "Prontas para cantar"}</h2>
-        <ul>{#each biblioteca as m (m.id)}
-          <LinhaMusica {m} clicar={() => tocar({ musica: m })}>
-            {#snippet acoes()}{@render marca(m.video)}{/snippet}
-          </LinhaMusica>
-        {/each}</ul>
-      </section>
-    {/if}
-    {#if buscando || online.length || falhaBusca || (buscada && !buscando)}
-      <section>
-        <h2>No YouTube</h2>
-        {#if buscando}<p class="fraco">Buscando…</p>
-        {:else if falhaBusca}<p class="fraco">{falhaBusca} <button class="botao limpo" onclick={() => procurar()}>Tentar de novo</button></p>
-        {:else if !online.length}<p class="fraco">Nada novo com esse nome. Tente só o título ou só o artista.</p>{/if}
-        <ul>{#each online as v (v.video)}
-          <li><button class="video" onclick={() => tocar({ video: v })}>
-            <img src={capa(v)} alt="" loading="lazy" />
-            <span><strong>{v.titulo}</strong><span class="pequeno fraco corta">{v.canal}<span class="num dur">{tempo(v.duracao)}</span></span>
-              {#if v.karaoke}<span class="pequeno aviso">Versão sem voz: fica sem nota</span>{/if}</span>
-            {@render marca(v.video)}
-          </button></li>
-        {/each}</ul>
-      </section>
-    {:else if !busca && !biblioteca.length && vivo.estado}
-      <p class="vazio">Busque a música que você quer cantar. Ela é preparada antes da festa.</p>
-    {/if}
-  {:else if aba === "fila"}
-    {#if cantando}<section><h2>No palco</h2><ul><LinhaMusica m={cantando.dados} quem={cantando.cantor} /></ul></section>{/if}
-    <section><h2>Próximas</h2>
-      {#if espera.length}<ul>{#each espera as p, i (p.id)}<LinhaMusica m={p.dados} titulo={p.titulo ?? ""} quem={p.cantor} numero={i + 1} />{/each}</ul>
-      {:else}<p class="fraco">A fila está vazia.</p>{/if}
-    </section>
-  {:else if aba === "minhas"}
-    <section><h2>Minhas músicas</h2>
-      {#if minhas.length}
-        <ul>{#each minhas as p (p.id)}
-          <LinhaMusica m={p.estado === "pendente" ? null : p.dados} titulo={p.titulo ?? p.dados?.titulo ?? ""} quem={p.cantor === eu.nome ? "" : p.cantor} mostrarPronta clicar={() => { trocando = p; cantor = p.cantor; }}>
-            {#snippet acoes()}<button class="icone" aria-label="Tirar da fila" onclick={() => tirar(p)}><Trash size={20} /></button>{/snippet}
-          </LinhaMusica>
-        {/each}</ul>
-        {#if e && eu.papel !== "admin"}<p class="fraco pequeno">{minhas.length} de {e.max_por_pessoa} músicas. Toque numa delas para trocar quem canta.</p>{/if}
-      {:else}<p class="fraco">Você ainda não escolheu nenhuma música.</p><button class="botao forte" onclick={() => (aba = "musicas")}>Escolher músicas</button>{/if}
-    </section>
-  {:else}
-    <section><h2>Melhores notas</h2>
-      {#if vivo.estado?.notas.length}
-        <ol class="notas">{#each vivo.estado.notas as n, i (n.id)}
-          <li><b class="num pos">{i + 1}</b><span class="corta"><strong>{n.cantor}</strong><br /><span class="pequeno fraco">{n.titulo}</span></span><b class="num nota">{virgula(n.nota)}</b></li>
-        {/each}</ol>
-      {:else}<p class="fraco">As notas aparecem aqui conforme o pessoal canta.</p>{/if}
-    </section>
-  {/if}
-</div>
-
-<nav class="noite">
-  <div class="borda"><Grao paradas={[[0.38, null], [0.5, AZUL], [0.9, TINTA]]} ruido={0.11} /></div>
-  {#if cantando?.dados && !minhaVez}
+  {:else if cantando?.dados || vezTexto}
     <button class="agora" onclick={() => (aba = "fila")}>
-      <img src={capa(cantando.dados)} alt="" />
-      <span class="corta"><strong>{cantando.cantor}</strong> está cantando<br /><span class="pequeno fraco">{cantando.dados.titulo}</span></span>
-      {#if vivo.tocando?.duracao}<i style:width="{(100 * vivo.tocando.tempo) / vivo.tocando.duracao}%"></i>{/if}
+      {#if cantando?.dados}<img src={capa(cantando.dados)} alt="" />{/if}
+      <span class="corta"><strong>{cantando ? `${cantando.cantor} está cantando` : vezTexto}</strong><br /><span class="pequeno fraco">{cantando ? vezTexto || cantando.dados?.titulo : faltam === 0 ? "Vá para perto do palco" : minhas[0]?.dados?.titulo ?? ""}</span></span>
+      {#if cantando && vivo.tocando?.duracao}<i style:width="{(100 * vivo.tocando.tempo) / vivo.tocando.duracao}%"></i>{/if}
     </button>
   {/if}
-  <div class="abas">
+  <div class="abas" style:--aba={ABAS.findIndex(([x]) => x === aba)}>
     {#each ABAS as [id, nome, Icone] (id)}
       <button aria-current={aba === id ? "page" : undefined} onclick={() => { aba = id; scrollTo(0, 0); }}>
-        <Icone size={22} />{nome}{#if id === "minhas" && minhas.length}<b class="num">{minhas.length}</b>{/if}</button>
+        <Icone size={24} />{nome}{#if id === "minhas" && minhas.length}<b class="num">{minhas.length}</b>{/if}</button>
     {/each}
   </div>
 </nav>
 
 {#snippet marca(video: string)}
   {#if deOutros.has(video) && !meusVideos.has(video)}<span class="com pequeno fraco">Na fila com <b class="corta">{deOutros.get(video)}</b></span>{:else}
-  <span class={["mais", { feito: meusVideos.has(video) }]}>{#if meusVideos.has(video)}<Check size={20} /><span class="so-leitor">Na sua fila</span>{:else if indo.has(video)}<span class="gira"></span>{:else}<Plus size={22} />{/if}</span>{/if}
+  <span class={["mais", { feito: naMinha(video) }]}><span class={{ fora: naMinha(video) }}><Plus size={24} /></span><span class={{ fora: !naMinha(video) }}><Check size={20} /></span>{#if naMinha(video)}<span class="so-leitor">Na sua fila</span>{/if}</span>{/if}
 {/snippet}
 
+{#if saindoDaqui}
+  <Folha titulo="Sair do evento" fechar={() => (saindoDaqui = false)}>
+    <p>Seus pedidos continuam na fila, mas você não poderá mais mexer neles.</p>
+    <button class="botao perigo" onclick={deixar}>Sair do evento</button>
+  </Folha>
+{/if}
+
 {#if trocando}
-  <Folha titulo="Quem vai cantar" fechar={() => (trocando = null)}>
+  <Folha titulo={trocando.dados?.titulo ?? trocando.titulo ?? "Música"} fechar={() => (trocando = null)}>
     <form onsubmit={(x) => { x.preventDefault(); trocarCantor(); }}>
-      <label class="campo"><span>{trocando.dados?.titulo ?? trocando.titulo}</span><input bind:value={cantor} maxlength="60" required /></label>
-      <button class="botao forte" disabled={!cantor.trim()}>Salvar</button>
+      <label class="campo"><span>Quem vai cantar</span><input bind:value={cantor} maxlength="60" required /></label>
+      <button class="botao forte" disabled={!cantor.trim() || cantor === trocando.cantor}>Salvar nome</button>
+      <button type="button" class="botao perigo" onclick={() => tirar(trocando!)}>Tirar da fila</button>
     </form>
   </Folha>
 {/if}
 
 {#if escolha}
-  <Folha titulo="Cantar esta música" fechar={() => (escolha = null)}>
-    <div class="escolhida"><img src={capa(m ?? v!)} alt="" /><p><strong>{m?.titulo ?? v?.titulo}</strong><br /><span class="fraco">{m?.artista ?? v?.canal}</span></p></div>
+  <Folha titulo={m?.titulo ?? v?.titulo ?? "Música"} fechar={() => (escolha = null)}>
     <form onsubmit={(x) => { x.preventDefault(); pedir(); }}>
-      <label class="campo"><span>Quem vai cantar</span><input bind:value={cantor} maxlength="60" placeholder={eu.nome} /></label>
-      {#if v}<p class="fraco pequeno">A música vai ser baixada, a voz separada e a letra sincronizada. Isso leva alguns minutos.</p>{/if}
+      <!-- svelte-ignore a11y_autofocus -->
+      <label class="campo"><span>Quem vai cantar</span><input bind:value={cantor} maxlength="60" autofocus /></label>
       <button class="botao forte" disabled={enviando}>Colocar na fila</button>
     </form>
   </Folha>
 {/if}
 
 <style>
-  .fundo { position: fixed; inset: -40px; background-size: cover; background-position: center; opacity: 0.16; filter: blur(30px); mask: linear-gradient(#000, transparent 65%); pointer-events: none; }
-  .tela { position: relative; max-width: 640px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) 20px calc(170px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .tela { max-width: 640px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) var(--margem) calc(var(--base, 64px) + 64px); display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; }
   header .botao { margin-right: -12px; }
   h1 { font-size: 1.625rem; padding-bottom: 2px; }
-  section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  section + section { margin-top: 12px; }
+  section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  section + section { margin-top: 16px; }
+  section > .botao { justify-self: start; margin-top: 12px; }
+  .titulo { display: flex; align-items: baseline; justify-content: space-between; }
+  li :global(.linha > svg) { color: var(--fraco); flex: none; }
   .busca { position: sticky; top: calc(8px + env(safe-area-inset-top)); z-index: 5; display: flex; align-items: center; }
   .busca :global(svg) { position: absolute; left: 16px; color: var(--fraco); pointer-events: none; }
-  .busca input { padding-left: 46px; min-height: 52px; border-radius: 99px; }
-  .faixa { padding: 12px 16px; border-radius: 14px; background: var(--mais); font-weight: 600; }
-  .vez { position: relative; overflow: hidden; isolation: isolate; background: var(--laranja); color: var(--tinta); padding: 22px 20px 20px; gap: 14px; border-radius: 20px; animation: entra 0.4s var(--sai); }
-  .vez h2 { font-size: 2.25rem; }
+  .busca input { padding-left: 48px; border-radius: 99px; }
+  form:not(.busca) { display: grid; gap: 16px; }
+  .mais { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 99px; background: var(--mais); transition: background 0.2s; }
+  .mais > span:not(.so-leitor) { grid-area: 1 / 1; display: grid; transition: opacity 0.2s, filter 0.2s; }
+  .mais .fora { opacity: 0; filter: blur(4px); }
+  .feito { background: var(--azul); color: #fff; }
+  .com { flex: none; max-width: 88px; text-align: right; line-height: 1.25; }
+  .com b { display: block; }
+  .notas li { display: flex; gap: 12px; align-items: center; padding: 8px 0; }
+  .notas .corta { flex: 1; }
+  .pos { width: 24px; font-weight: 650; }
+  .nota { font: 700 1.5rem var(--titulo); }
+  .caiu { position: fixed; z-index: 11; inset: calc(8px + env(safe-area-inset-top)) auto auto 50%; translate: -50% 0; padding: 8px 16px; border-radius: 99px; background: #a3201a; color: #fff; font-weight: 600; }
+
+  nav { position: fixed; inset: auto 0 0; z-index: 10; background: var(--tinta); padding-bottom: env(safe-area-inset-bottom); }
+  .borda { position: absolute; inset: auto 0 100%; height: 48px; margin-bottom: -1px; pointer-events: none; }
+  .vez, .agora { width: calc(100% - 2 * var(--margem)); max-width: calc(640px - 2 * var(--margem)); margin: 0 auto; }
+  .vez { position: relative; overflow: hidden; isolation: isolate; gap: 12px; padding: 16px; border-radius: var(--r-g); background: var(--laranja); color: var(--tinta); animation: entra 0.3s var(--sai); }
   .vez > :global(canvas) { z-index: -1; }
-  .qual { font-weight: 650; margin-top: -8px; }
-  .controle { display: grid; grid-template-columns: 1fr auto 84px auto; align-items: center; text-align: center; font-weight: 650; }
+  .vez h2 { font-size: 1.75rem; }
+  .vez div > .corta { font-weight: 600; }
+  .controle { display: grid; grid-template-columns: 1fr auto 80px auto; align-items: center; text-align: center; font-weight: 650; }
   .controle span { text-align: left; }
   label.controle { grid-template-columns: auto 1fr; gap: 16px; }
   .vez input { accent-color: var(--tinta); }
-  .video { display: flex; gap: 14px; align-items: center; width: 100%; text-align: left; padding: 8px 0; }
-  .video img { width: 112px; aspect-ratio: 16/9; object-fit: cover; border-radius: 10px; background: var(--mais); flex: none; }
-  .video > span { display: grid; min-width: 0; gap: 2px; }
-  .video strong { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
-  .dur { margin-left: 8px; }
-  .aviso { color: var(--destaque); }
-  .video > span:nth-child(2) { flex: 1; }
-  .mais { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 99px; background: var(--mais); }
-  .video > .mais { display: grid; }
-  .video > .com { flex: none; display: block; }
-  .com { flex: none; max-width: 90px; text-align: right; line-height: 1.25; }
-  .com b { display: block; }
-  .feito { background: var(--azul); color: var(--creme); }
-  .gira { width: 18px; height: 18px; border-radius: 50%; border: 2px solid; border-right-color: transparent; animation: gira 0.7s linear infinite; }
-  @keyframes gira { to { rotate: 1turn; } }
-  .vazio { padding: 48px 12px; text-align: center; color: var(--fraco); font-size: 1.125rem; }
-  .notas li { display: flex; gap: 14px; align-items: center; padding: 10px 0; }
-  .notas .corta { flex: 1; }
-  .pos { width: 28px; color: var(--fraco); font: 700 1.25rem var(--titulo); }
-  .notas li:first-child .pos, .notas li:first-child .nota { color: var(--destaque); }
-  .nota { font: 700 1.5rem var(--titulo); }
-  section > .botao { justify-self: start; }
-  nav { position: fixed; inset: auto 0 0; z-index: 10; background: var(--tinta); padding-bottom: env(safe-area-inset-bottom); }
-.borda { position: absolute; inset: auto 0 100%; height: 44px; margin-bottom: -1px; pointer-events: none; }
-  .agora { position: relative; display: flex; align-items: center; gap: 12px; width: calc(100% - 24px); max-width: 616px; margin: 0 auto; padding: 8px; border-radius: 14px; background: var(--mais); text-align: left; overflow: hidden; }
-  .agora img { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; flex: none; }
-  .agora i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--laranja); transition: width 1s linear; }
-  .abas { display: flex; max-width: 640px; margin: 0 auto; }
-  .abas button { position: relative; flex: 1; display: grid; justify-items: center; gap: 2px; padding: 10px 0 8px; font-size: 0.8125rem; font-weight: 650; color: var(--fraco); }
-  .abas button[aria-current] { color: var(--creme); }
-  .abas b { position: absolute; top: 4px; left: calc(50% + 8px); min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--laranja); color: var(--tinta); font-size: 0.75rem; line-height: 18px; }
-  .escolhida { display: flex; gap: 16px; align-items: center; }
-  .escolhida img { width: 120px; aspect-ratio: 16/9; object-fit: cover; border-radius: 10px; flex: none; }
-  .escolhida p { min-width: 0; overflow-wrap: anywhere; }
-  form { display: grid; gap: 16px; }
-  form.busca { display: flex; }
+  .agora { position: relative; display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 16px; background: var(--mais); text-align: left; overflow: hidden; }
+  .agora img { width: 44px; height: 44px; object-fit: cover; border-radius: var(--r-p); flex: none; }
+  .agora > .corta { min-height: 44px; }
+  .agora i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--laranja); transition: width 0.35s linear; }
+  .abas { position: relative; display: flex; max-width: 640px; margin: 0 auto; }
+  /* Um marcador só, que desliza até a aba escolhida. */
+  .abas::before { content: ""; position: absolute; top: 8px; left: calc(12.5% - 28px); width: 56px; height: 32px; border-radius: 99px; background: var(--mais); translate: calc(var(--aba) * (min(100vw, 640px) / 4)) 0; transition: translate 0.28s var(--sai); }
+  .abas button { position: relative; flex: 1; display: grid; justify-items: center; gap: 4px; padding: 12px 0 8px; font-size: 0.8125rem; font-weight: 650; }
+  .abas b { position: absolute; top: 4px; left: calc(50% + 8px); min-width: 20px; padding: 0 4px; border-radius: 99px; background: var(--laranja); color: var(--tinta); font-size: 0.75rem; line-height: 20px; }
 </style>

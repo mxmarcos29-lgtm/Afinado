@@ -28,10 +28,10 @@ vigiar(c, "celular");
 await c.goto(`${url}/e/${codigo}`);
 await c.getByLabel(/Seu nome/).fill("Bia");
 await foto(c, "convite");
-await c.getByRole("button", { name: "Escolher músicas" }).click();
+await c.getByRole("button", { name: "Entrar no evento" }).click();
 await c.getByLabel("Buscar música").fill("lua cheia");
 await c.getByRole("heading", { name: "No YouTube" }).waitFor();
-await c.getByText("Versão sem voz").waitFor();
+await c.getByText("Sem voz: não dá nota").waitFor();
 await foto(c, "busca");
 if (!(await c.getByText("Na sua fila").count())) {
   await c.getByRole("button", { name: /Lua Cheia.*Banda Maré/ }).click(); // um toque e pronto
@@ -64,7 +64,7 @@ await p.setViewportSize({ width: 1600, height: 900 });
 await p.goto(`${url}/palco/1`);
 await p.waitForTimeout(400);
 await foto(p, "palco-abrir");
-await p.getByRole("button", { name: "Abrir o palco" }).click();
+await p.getByRole("button", { name: "Abrir palco" }).click();
 await p.waitForTimeout(1200);
 await foto(p, "palco-saguao");
 if (process.env.SO_TELAS) { console.log(erros.join("\n") || "sem erros"); await b.close(); process.exit(); }

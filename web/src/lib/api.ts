@@ -39,7 +39,7 @@ export async function api<T = { ok: true }>(metodo: string, caminho: string, cor
       body: corpo === undefined ? undefined : JSON.stringify(corpo),
     });
   } catch {
-    throw new Erro("Sem conexão com a Cantoria. Confira sua internet.", 0);
+    throw new Erro("Sem conexão. Confira sua internet.", 0);
   }
   if (!r.ok) {
     const d = await r.json().catch(() => null);
