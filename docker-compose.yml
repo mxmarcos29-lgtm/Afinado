@@ -1,0 +1,27 @@
+# No ZimaOS: copie a pasta para o NAS e rode "docker compose up -d --build" (veja o README).
+name: cantoria
+services:
+  cantoria:
+    build: .
+    image: cantoria:local
+    container_name: cantoria
+    restart: unless-stopped
+    ports:
+      - "8420:8420"
+    environment:
+      TZ: America/Sao_Paulo
+      CANTORIA_SENHA: ${CANTORIA_SENHA:?Defina CANTORIA_SENHA no arquivo .env, com 8 letras ou mais}
+    volumes:
+      - ${CANTORIA_PASTA:-/DATA/AppData/cantoria}:/data
+
+  # Acesso de fora de casa, sem VPN e sem abrir portas. Liga com: docker compose --profile fora up -d
+  tunel:
+    image: cloudflare/cloudflared:latest
+    container_name: cantoria-tunel
+    profiles: [fora]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      - cantoria

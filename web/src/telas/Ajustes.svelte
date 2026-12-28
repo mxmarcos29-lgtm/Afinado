@@ -43,7 +43,7 @@
   dl { display: grid; grid-template-columns: auto 1fr; gap: 10px 20px; align-items: center; }
   dd { margin: 0; overflow-wrap: anywhere; user-select: all; }
   code { font-size: 1rem; }
-  .ok { color: var(--verde); }
+  .ok { color: var(--destaque); }
   .off { color: var(--erro); }
   .botao { justify-self: start; }
 </style>

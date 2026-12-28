@@ -110,12 +110,12 @@ def procurar(titulo: str, artista: str, duracao: float = 0, livre: str = "") -> 
         if primeiro and simples(primeiro) != simples(artista):
             buscas.append({"q": f"{titulo} {primeiro}"})
     buscas.append({"q": livre or f"{titulo} {artista}".strip()})
-    for b in buscas:
+    for i, b in enumerate(buscas):
         for c in _pedir("/api/search", **b) or []:
             if c.get("syncedLyrics") or c.get("plainLyrics"):
                 achadas[c["id"]] = c
         boas = [c for c in achadas.values() if nota(c, titulo, artista, duracao) >= 1.2]
-        if boas and not livre:
+        if boas and not livre and (i or not artista):
             break
     saida = []
     for c in achadas.values():
@@ -132,8 +132,19 @@ def procurar(titulo: str, artista: str, duracao: float = 0, livre: str = "") -> 
 ACEITAVEL = 0.62
 
 
+def trocados(cs: list[dict], titulo: str, artista: str) -> bool:
+    """O YouTube tem "Artista - Música" e "Música - Artista". Quem desempata é a maioria da base de letras."""
+    def votos(t: str, a: str) -> int:
+        return sum(parecidos(c["titulo"], t) > 0.75 and parecidos(c["artista"], a) > 0.75 for c in cs)
+    return bool(artista) and votos(artista, titulo) > votos(titulo, artista)
+
+
 def melhor(titulo: str, artista: str, duracao: float) -> dict | None:
     cs = procurar(titulo, artista, duracao)
+    if trocados(cs, titulo, artista):
+        for c in cs:  # a ordem certa vale mais que um cadastro errado com a mesma duração
+            c["nota"] -= 0.3 * (parecidos(c["titulo"], artista) < 0.75)
+        cs.sort(key=lambda c: -c["nota"])
     return cs[0] if cs and cs[0]["nota"] >= ACEITAVEL else None
 
 

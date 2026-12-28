@@ -23,8 +23,6 @@ class Receita:
 
 RECEITAS = {
     "Kim_Vocal_2.onnx": Receita(7680, 3072, 1.009, "voz"),
-    "UVR-MDX-NET-Voc_FT.onnx": Receita(7680, 3072, 1.021, "voz"),
-    "UVR-MDX-NET-Inst_HQ_5.onnx": Receita(5120, 2560, 1.010, "instrumental"),
 }
 
 

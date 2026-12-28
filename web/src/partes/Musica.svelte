@@ -33,13 +33,13 @@
   .linha { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; text-align: left; padding: 8px 0; }
   .capa { position: relative; flex: none; width: 76px; height: 54px; background: var(--mais); clip-path: polygon(14% 0, 100% 0, 86% 100%, 0 100%); }
   .capa img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .capa b { position: absolute; inset: 0; display: grid; place-items: center; background: #000a; font: 800 1.5rem var(--titulo); }
+  .capa b { position: absolute; inset: 0; display: grid; place-items: center; background: #07080fb8; color: var(--creme); font: 700 1.5rem var(--titulo); }
   .texto { display: grid; min-width: 0; flex: 1; }
   strong { font-weight: 700; }
-  em { font-style: normal; color: var(--manga); font-weight: 650; }
+  em { font-style: normal; color: var(--destaque); font-weight: 650; }
   em::after { content: ""; display: inline-block; width: 8px; }
   .dur { margin-left: 8px; }
-  .anda { color: var(--azul); }
-  .ok { color: var(--verde); }
+  .anda { color: var(--fraco); }
+  .ok { color: var(--destaque); }
   .erro { color: var(--erro); }
 </style>

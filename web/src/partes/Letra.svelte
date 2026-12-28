@@ -49,7 +49,7 @@
 </div>
 
 <style>
-  .letra { position: relative; display: grid; gap: 1.6vh; font: 800 clamp(1.75rem, min(5.4vw, 172vw / var(--maior)), 10rem) / 1.12 var(--titulo); letter-spacing: -0.015em; }
+  .letra { position: relative; display: grid; gap: 1.6vh; font: 700 clamp(1.75rem, min(5.4vw, 172vw / var(--maior)), 10rem) / 1.12 var(--titulo); letter-spacing: -0.035em; }
   .verso { min-height: 1.12em; display: flex; }
   .direita { justify-content: flex-end; text-align: right; }
   p { max-width: 94%; animation: aparece 0.35s var(--sai); text-wrap: balance; }
@@ -57,11 +57,11 @@
   .verso { transition: opacity 0.25s; }
   span {
     --p: 0%;
-    color: transparent; background: linear-gradient(90deg, var(--manga) var(--p), #fff var(--p)); background-clip: text; -webkit-background-clip: text;
-    filter: drop-shadow(0 0.03em 0.05em #000c); padding: 0.06em 0.02em 0.16em; margin: -0.06em -0.02em -0.16em;
+    color: transparent; background: linear-gradient(90deg, var(--laranja) var(--p), var(--creme) var(--p)); background-clip: text; -webkit-background-clip: text;
+    filter: drop-shadow(0 0.03em 0.05em #07080fcc); padding: 0.06em 0.02em 0.16em; margin: -0.06em -0.02em -0.16em;
   }
   .contagem { position: absolute; bottom: calc(100% + 1vh); display: flex; gap: 0.25em; }
-  .contagem i { width: 0.26em; height: 0.26em; border-radius: 50%; background: var(--manga); opacity: 0; scale: 0.4; transition: 0.2s var(--sai); }
+  .contagem i { width: 0.26em; height: 0.26em; border-radius: 50%; background: var(--laranja); opacity: 0; scale: 0.4; transition: 0.2s var(--sai); }
   .contagem .acesa { opacity: 1; scale: 1; }
   @keyframes aparece { from { opacity: 0; translate: 0 0.25em; } }
 </style>

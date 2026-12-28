@@ -10,14 +10,16 @@ class Rota {
 }
 export const rota = new Rota();
 
+interface Acao { nome: string; fazer: () => void }
 class Recados {
-  lista = $state<{ id: number; texto: string; ruim: boolean }[]>([]);
+  lista = $state<{ id: number; texto: string; ruim: boolean; acao?: Acao }[]>([]);
   #n = 0;
-  dizer(texto: string, ruim = false) {
+  dizer(texto: string, ruim = false, acao?: Acao) {
     const id = ++this.#n;
-    this.lista.push({ id, texto, ruim });
-    setTimeout(() => (this.lista = this.lista.filter((x) => x.id !== id)), ruim ? 6000 : 3000);
+    this.lista = [...this.lista.slice(-1), { id, texto, ruim, acao }];
+    setTimeout(() => this.tirar(id), ruim || acao ? 6000 : 3000);
   }
+  tirar(id: number) { this.lista = this.lista.filter((x) => x.id !== id); }
   /** Roda e mostra o erro, se houver. Devolve se deu certo. */
   async tentar(f: () => Promise<unknown>, certo = ""): Promise<boolean> {
     try {

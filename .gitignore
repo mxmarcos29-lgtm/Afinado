@@ -1,3 +1,4 @@
+.env
 node_modules/
 dist/
 __pycache__/
@@ -8,3 +9,5 @@ pc/modelos/
 pc/config.json
 pc/.venv/
 pc/python/
+pc/uv/
+pc/comparacao/

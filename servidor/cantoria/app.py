@@ -23,7 +23,7 @@ from . import VERSAO, config, fila, letras, youtube
 from .banco import Banco
 from .preparo import Preparo, ffmpeg, ler
 from .seguranca import DIAS_90, Freio, confere, embaralhar, marca, novo_codigo
-from .tempo_real import Central, Linha
+from .tempo_real import Central, Linha, canto
 
 log = logging.getLogger("cantoria")
 Nome = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
@@ -169,6 +169,8 @@ def criar_app() -> FastAPI:
             raise erro(429, "Muitas tentativas. Espere 15 minutos.")
         if not confere(v.senha.strip(), b.ajuste("senha")):
             raise erro(401, "Senha incorreta.")
+        freio_senha.perdoar(ip(req))
+        freio_global.perdoar("*")
         abrir_sessao(req, r, "admin")
         return {"ok": True}
 
@@ -306,7 +308,7 @@ def criar_app() -> FastAPI:
                 n = b.valor("SELECT COUNT(*) FROM pedidos WHERE evento=? AND convidado=?"
                             " AND estado IN ('pendente','espera')", ev, q.convidado)
                 if n >= e["max_por_pessoa"]:
-                    raise erro(409, f"Você já tem {n} músicas na fila, que é o limite. Cante ou tire uma.")
+                    raise erro(409, f"Você já tem {n} {'música' if n == 1 else 'músicas'} na fila, que é o limite. Cante ou tire uma.")
             igual = b.um(
                 "SELECT cantor FROM pedidos WHERE evento=? AND estado IN ('pendente','espera')"
                 " AND (musica=? OR video=?)", ev, m["id"] if m else -1, v.video or (m or {}).get("video"))
@@ -455,15 +457,28 @@ def criar_app() -> FastAPI:
             while True:
                 await sock.send_text(await l.saida.get())
 
+        async def minha_vez() -> bool:
+            atual = await asyncio.to_thread(b.um, "SELECT convidado FROM pedidos WHERE evento=? AND estado='cantando'", ev)
+            return bool(atual) and atual["convidado"] == (None if q.admin else q.convidado)
+
         t = asyncio.create_task(enviar())
+        conferido, pode = 0.0, False
         try:
             while True:
                 texto = await sock.receive_text()
-                if not l.palco or len(texto) > 2000:
+                if len(texto) > 2000:
                     continue
                 v = json.loads(texto)
-                if isinstance(v, dict) and v.get("tipo") == "tocando":
-                    d = {k: v.get(k) for k in ("pedido", "tempo", "duracao", "tocando", "voz", "instrumental", "tom")}
+                if not isinstance(v, dict):
+                    continue
+                if v.get("tipo") == "canto" and not l.palco:
+                    # O celular de quem canta manda só a altura da voz, e só o palco recebe.
+                    if time.monotonic() - conferido > 1:
+                        conferido, pode = time.monotonic(), await minha_vez()
+                    if pode and (c := canto(v)):
+                        central.mandar(ev, c, so_palco=True)
+                elif v.get("tipo") == "tocando" and l.palco:
+                    d = {k: v.get(k) for k in ("pedido", "tempo", "duracao", "tocando", "voz", "instrumental", "tom", "mic")}
                     central.tocando[ev] = d
                     central.mandar(ev, {"tipo": "tocando", **d})
         except (WebSocketDisconnect, ValueError, RuntimeError):

@@ -187,7 +187,10 @@ class Preparo:
             log.warning("LRCLIB: %s", e)
             c = None
         if c:
-            if titulos.parecidos(c["titulo"], m["titulo"]) > 0.8 and titulos.parecidos(c["artista"], m["artista"]) > 0.5:
+            def bate(t: str, a: str) -> bool:
+                return titulos.parecidos(c["titulo"], t) > 0.8 and titulos.parecidos(c["artista"], a) > 0.5
+
+            if bate(m["titulo"], m["artista"]) or bate(m["artista"], m["titulo"]):
                 self.b.mudar("musicas", m["id"], titulo=c["titulo"], artista=c["artista"])
             self.usar_letra(m["id"], c["texto"], "LRCLIB")
 

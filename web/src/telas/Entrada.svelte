@@ -1,6 +1,8 @@
 <script lang="ts">
   import { api, dia, ler, type Evento } from "../lib/api";
+  import { CARTAZ } from "../lib/cores";
   import { rota } from "../lib/rota.svelte";
+  import Grao from "../partes/Grao.svelte";
 
   let { codigo, anfitriao, nome: inicial, admin, pronto }: {
     codigo: string; anfitriao: boolean; nome: string; admin: boolean; pronto: () => Promise<void>;
@@ -36,6 +38,7 @@
   if (codigo) procurar();
 </script>
 
+<div class="fundo"><Grao forma="arco" paradas={CARTAZ} cx={1.25} cy={1.2} raio={0.72} /></div>
 <main>
   <p class="marca"><img src="/icone.svg" alt="" width="36" height="36" /> Cantoria</p>
   {#if anfitriao}
@@ -61,7 +64,7 @@
     <h1>Escolha o que vai cantar antes de a festa começar</h1>
     <form onsubmit={(e) => { e.preventDefault(); procurar(); }}>
       <label class="campo"><span>Código do evento</span>
-        <input class="codigo" bind:value={digitado} maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" required /></label>
+        <input class="codigo" bind:value={digitado} oninput={() => { if (digitado.trim().length === 6 && !indo) procurar(); }} maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" required /></label>
       {#if erro}<p class="erro" role="alert">{erro}</p>{/if}
       <button class="botao forte" disabled={indo}>Continuar</button>
     </form>
@@ -70,12 +73,15 @@
 </main>
 
 <style>
-  main { min-height: 100dvh; max-width: 440px; margin: 0 auto; padding: 32px 24px calc(32px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; justify-content: center; gap: 28px; }
-  .marca { display: flex; align-items: center; gap: 10px; font: 800 1.25rem var(--titulo); }
-  h1 { font-size: clamp(2.125rem, 10vw, 2.75rem); }
+  main { min-height: 100dvh; max-width: 440px; margin: 0 auto; padding: 32px 24px calc(32px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 28px; position: relative; }
+  .marca { display: flex; align-items: center; gap: 10px; font: 650 1.25rem var(--titulo); }
+  .fundo { position: fixed; inset: 0; }
+  h1 { font-size: clamp(2.75rem, 13vw, 3.75rem); margin-top: 3vh; }
+  input:not(:focus) { background: #fffaf2; }
   .quando { margin-top: 10px; font-size: 1.125rem; }
   form { display: grid; gap: 16px; }
-  .codigo { font: 800 1.75rem var(--titulo); letter-spacing: 0.18em; text-transform: uppercase; min-height: 64px; }
+  .codigo { font: 700 1.75rem var(--titulo); letter-spacing: 0.18em; text-transform: uppercase; min-height: 64px; }
   .erro { color: var(--erro); }
-  .limpo { align-self: start; margin-left: -12px; color: var(--fraco); }
+  .limpo { align-self: start; background: var(--creme); }
+  .campo > span { color: var(--texto); }
 </style>

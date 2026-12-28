@@ -7,7 +7,7 @@ import unicodedata
 
 _ENFEITE = re.compile(
     r"""\b(clipe|v[ií]deo\s*clipe|videoclipe|oficial|official|music\s+video|video|v[ií]deo|audio|[áa]udio|
-    lyrics?|letra|legendado|tradu[cç][aã]o|hd|hq|4k|full\s*hd|remaster(ed|izado)?|visuali[sz]er|
+    lyrics?|letras?|legendad[oa]|legendas?|tradu[cç][aã]o|hd|hq|4k|full\s*hd|remaster(ed|izado)?|visuali[sz]er|
     webclipe|lan[cç]amento|ao\s+vivo|live|ac[uú]stico|dvd|karaok[eê]|playback|instrumental|
     (19|20)\d\d)\b""",
     re.I | re.X,
@@ -54,6 +54,9 @@ def separar(titulo: str, canal: str = "") -> tuple[str, str]:
     """(artista, música). O padrão é "Artista - Música"; o canal desempata."""
     canal_l = re.sub(r"\s*(- topic|- tema|vevo|oficial|official)\s*$", "", canal, flags=re.I).strip()
     canal_l = re.sub(r"(?i)vevo$", "", canal_l)
+    # "Ainda Bem" Marisa Monte - Clipe Oficial
+    if (m := re.match(r"\s*[\"“]([^\"“”]{2,})[\"”]\s+(?![-–—|])(.+)", titulo)) and limpar(m[2]):
+        return limpar(m[2]), m[1].strip()
     t = limpar(titulo)
     if re.search(r"- (topic|tema)$", canal, re.I):
         return canal_l, t
@@ -62,8 +65,8 @@ def separar(titulo: str, canal: str = "") -> tuple[str, str]:
         a, b = ps[0], ps[1]
         junto = simples(canal_l).replace(" ", "")
         na = simples(a).replace(" ", "")
-        nb = simples(b).replace(" ", "")
-        if junto and nb and (nb in junto or junto in nb) and not (na in junto or junto in na):
+        nb = simples(re.sub(r"\(.*?\)", "", b)).replace(" ", "")
+        if junto and nb and (nb in junto or (len(junto) > 3 and junto in nb)) and not (na in junto or junto in na):
             a, b = b, a
         return a, b
     return canal_l, t

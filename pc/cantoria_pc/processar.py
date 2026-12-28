@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import soxr
 
-from . import afinar, alinhar, modelos, separar, transcrever
+from . import afinar, alinhar, modelos, mvsep, separar, transcrever
 from .texto import detectar_lingua
 
 log = logging.getLogger("cantoria-pc")
@@ -20,6 +20,8 @@ Avisar = Callable[[str, float], None]
 def placas() -> list[str]:
     import onnxruntime as ort
 
+    if "CUDAExecutionProvider" in ort.get_available_providers() and hasattr(ort, "preload_dlls"):
+        ort.preload_dlls()  # usa o CUDA que veio pelo pip, sem precisar instalar o da NVIDIA
     tem = ort.get_available_providers()
     return [p for p in ("CUDAExecutionProvider", "DmlExecutionProvider", "CoreMLExecutionProvider") if p in tem]
 
@@ -27,10 +29,11 @@ def placas() -> list[str]:
 class Oficina:
     """Guarda os modelos carregados entre uma música e outra."""
 
-    def __init__(self, pasta: Path, qualidade: str = "auto", usar_gpu: bool = True):
+    def __init__(self, pasta: Path, usar_gpu: bool = True,
+                 fora: mvsep.MVSep | None = None):
         self.pasta, self.gpu = pasta, placas() if usar_gpu else []
-        self.qualidade = qualidade
-        self._sep: dict[str, separar.Separador] = {}
+        self.fora = fora
+        self._sep: separar.Separador | None = None
         self._ouvido: alinhar.Ouvido | None = None
         self._f0 = None
 
@@ -39,24 +42,22 @@ class Oficina:
         return {"CUDA": "NVIDIA (CUDA)", "Dml": "placa de vídeo (DirectML)", "CoreML": "Apple (CoreML)"}.get(
             self.gpu[0].removesuffix("ExecutionProvider"), self.gpu[0]) if self.gpu else "processador"
 
-    def _separador(self, nome: str) -> separar.Separador:
-        if nome not in self._sep:
-            f = modelos.garantir(self.pasta, nome, log.info)
-            self._sep[nome] = separar.carregar(f, self.gpu + CPU, 4 if self.gpu else 1)
-        return self._sep[nome]
+    def separador(self) -> separar.Separador:
+        if self._sep is None:
+            f = modelos.garantir(self.pasta, "Kim_Vocal_2.onnx", log.info)
+            self._sep = separar.carregar(f, self.gpu + CPU, 4 if self.gpu else 1)
+        return self._sep
 
     def separar(self, som: np.ndarray, avisar: Avisar) -> tuple[np.ndarray, np.ndarray]:
-        nomes = ["Kim_Vocal_2.onnx"]
-        if self.qualidade == "melhor" or (self.qualidade == "auto" and self.gpu):
-            nomes.append("UVR-MDX-NET-Inst_HQ_5.onnx")  # dois modelos erram em lugares diferentes
+        if self.fora:
+            try:
+                return self.fora(som, avisar)
+            except mvsep.Falha as e:
+                log.warning("O MVSep não atendeu: %s. Separando neste PC.", e)
+        # Só um modelo: somar o Inst_HQ_5 rendia 0,2 dB em três músicas de teste e perdia 2,7 dB na outra.
         for tentativa in range(2):
             try:
-                soma = np.zeros_like(som)
-                for k, n in enumerate(nomes):
-                    voz, _ = self._separador(n)(
-                        som, lambda x, k=k: avisar("Separando a voz", (k + x) / len(nomes)))
-                    soma += voz
-                voz = soma / len(nomes)
+                voz, _ = self.separador()(som, lambda x: avisar("Separando a voz", x))
                 if not np.isfinite(voz).all():
                     raise RuntimeError("a placa de vídeo devolveu valores inválidos")
                 return voz, som - voz
@@ -64,7 +65,7 @@ class Oficina:
                 if not self.gpu or tentativa:
                     raise
                 log.warning("A placa de vídeo falhou (%s). Continuando no processador.", e)
-                self.gpu, self._sep = [], {}
+                self.gpu, self._sep = [], None
         raise AssertionError
 
     def sincronizar(self, voz16: np.ndarray, letra: dict | None, avisar: Avisar) -> tuple[dict | None, str]:

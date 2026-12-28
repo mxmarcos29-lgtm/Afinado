@@ -15,6 +15,9 @@ from cantoria.titulos import parecidos, separar
     ("Jorge & Mateus - Pra Sempre Com Você (part. Fulano) [Vídeo Oficial]", "x", "Jorge & Mateus", "Pra Sempre Com Você"),
     ("Mamonas Assassinas - Pelados em Santos | Letra", "Letras", "Mamonas Assassinas", "Pelados em Santos"),
     ("Queen – Bohemian Rhapsody (Official Video Remastered)", "Queen Official", "Queen", "Bohemian Rhapsody"),
+    ('"Ainda Bem"  Marisa Monte - Clipe Oficial', "MARISAMONTE", "Marisa Monte", "Ainda Bem"),
+    ("Alceu Valença - Anunciação (com legenda)", "Morgana", "Alceu Valença", "Anunciação"),
+    ("Leonardo, Eduardo Costa - Boate Azul (Cabaré)", "CabareVEVO", "Leonardo, Eduardo Costa", "Boate Azul (Cabaré)"),
 ])
 def test_titulo_do_youtube(titulo, canal, artista, musica):
     assert separar(titulo, canal) == (artista, musica)
@@ -49,3 +52,11 @@ def test_escolhe_a_letra_com_duracao_certa():
 ])
 def test_link(s, id):
     assert youtube.id_do_link(s) == id
+
+
+def test_musica_antes_do_artista(monkeypatch):
+    certo = [{"id": i, "trackName": "Pais e Filhos", "artistName": "Legião Urbana", "duration": 308 + i, "syncedLyrics": "[00:01.00]É preciso amar"} for i in range(3)]
+    errado = [{"id": 9, "trackName": "Legião Urbana", "artistName": "Pais e Filhos", "duration": 309, "syncedLyrics": "[00:01.00]É preciso amar"}]
+    monkeypatch.setattr(letras, "_pedir", lambda c, **q: certo if q.get("track_name") == "Pais e Filhos" else errado)
+    c = letras.melhor("Legião Urbana", "Pais e Filhos", 309)
+    assert (c["titulo"], c["artista"]) == ("Pais e Filhos", "Legião Urbana")

@@ -24,8 +24,6 @@ class Modelo:
 
 MODELOS = {
     "Kim_Vocal_2.onnx": Modelo(_UVR + "Kim_Vocal_2.onnx", 67, {"Kim_Vocal_2.onnx": "ce74ef3b6a6024ce44211a07be9cf8bc6d87728cc852a68ab34eb8e58cde9c8b"}),
-    "UVR-MDX-NET-Inst_HQ_5.onnx": Modelo(
-        _UVR + "UVR-MDX-NET-Inst_HQ_5.onnx", 59, {"UVR-MDX-NET-Inst_HQ_5.onnx": "811cb24095d865763752310848b7ec86aeede0626cb05749ab35350e46897000"}),
     "ouvido": Modelo(
         _SHERPA + "sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12.tar.bz2", 293,
         {"model.int8.onnx": "e7c4e54ee4c4c47829cc6667d5d00ed8ea7bef1dcfeef0fce766f77752a2726c", "tokens.txt": "a7a044c52cb29cbe8b0dc1953e92cefd4ca16b0ed968177b6beab21f9a7d0b31"}),

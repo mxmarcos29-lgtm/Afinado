@@ -41,9 +41,9 @@
   li + li { border-top: 1px solid var(--linha); }
   a { display: flex; justify-content: space-between; gap: 20px; padding: 18px 0; text-decoration: none; }
   a > span { display: grid; min-width: 0; }
-  strong { font: 800 1.375rem/1.25 var(--titulo); }
+  strong { font: 650 1.375rem/1.25 var(--titulo); }
   .dir { text-align: right; flex: none; }
-  .ao_vivo { color: var(--manga); font-weight: 650; }
+  .ao_vivo { color: var(--destaque); font-weight: 650; }
   .apagado { opacity: 0.6; }
   form { display: grid; gap: 16px; }
 </style>

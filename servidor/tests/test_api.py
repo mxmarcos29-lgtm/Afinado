@@ -139,6 +139,8 @@ def test_bloqueado_sai_na_hora(adm, evento, convidado):
 def test_forca_bruta_e_origem(novo):
     c = novo()
     assert c.post("/api/admin/entrar", json={"senha": "senha-de-teste"}, headers={"Origin": "https://mau.com"}).status_code == 403
+    for _ in range(12):  # entrar certo em vários aparelhos não trava ninguém
+        assert c.post("/api/admin/entrar", json={"senha": "senha-de-teste"}).status_code == 200
     s = [c.post("/api/admin/entrar", json={"senha": "x"}).status_code for _ in range(9)]
     assert s == [401] * 8 + [429]
     s = [c.get(f"/api/convite/ERRAD{i}").status_code for i in range(31)]
@@ -164,6 +166,32 @@ def test_tempo_real_e_controle(app, adm, evento, convidado):
     r = adm.post(f"/api/eventos/{ev}/notas", json={"pedido": p, "nota": 91.24, "detalhes": {"afinacao": 90}}).json()
     assert r["posicao"] == 1
     assert adm.get(f"/api/eventos/{ev}/estado").json()["notas"][0]["nota"] == 91.2
+
+
+def test_celular_manda_so_a_altura_e_so_na_vez(app, adm, evento, convidado):
+    ev = evento["id"]
+    (m, _) = musicas_prontas(app, 2)
+    ana, bia = convidado("Ana"), convidado("Bia")
+    p = pedir(ana, ev, musica=m).json()["id"]
+    adm.post(f"/api/eventos/{ev}/palco", json={"acao": "chamar", "pedido": p})
+    canto = {"tipo": "canto", "t": 1000.5, "v": [[50, 61.2], [0, None]]}
+    prova = {"tipo": "tocando", "pedido": p, "tempo": 7}
+
+    def liga(cookies, fim=""):
+        app.c.cookies = cookies
+        return app.c.websocket_connect(f"/ws/{ev}{fim}")
+
+    with liga(adm.cookies, "?palco=1") as palco, liga(ana.cookies) as wa, liga(bia.cookies) as wb:
+        for w in (palco, wa, wb):
+            assert w.receive_json()["tipo"] == "estado"
+        wb.send_json(canto)  # não é a vez da Bia
+        for ruim in ({"tipo": "canto", "t": 1, "v": "x"}, {"tipo": "canto", "t": 1, "v": [[0, 500]]}, {**canto, "v": []}, [1]):
+            wa.send_json(ruim)
+        wa.send_json(canto)
+        assert palco.receive_json() == canto
+        palco.send_json(prova)
+        assert wa.receive_json()["tipo"] == "tocando"  # os convidados não recebem o canto dos outros
+        assert wb.receive_json()["tipo"] == "tocando"
 
 
 def test_video_ruim_explica_o_motivo(app, adm, evento):

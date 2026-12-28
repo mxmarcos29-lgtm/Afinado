@@ -20,6 +20,8 @@ const codigo = (await a.locator("p.codigo").textContent()).trim();
 await a.waitForTimeout(600);
 await foto(a, "evento");
 
+for (const p of (await (await casa.request.get(url + "/api/eventos/1/estado")).json()).fila)
+  if (p.dados?.titulo === "Lua Cheia") await casa.request.delete(`${url}/api/eventos/1/pedidos/${p.id}`, { headers: { origin: url } });
 const cel = await b.newContext({ ...devices["Pixel 7"], locale: "pt-BR" });
 const c = await cel.newPage();
 vigiar(c, "celular");
@@ -31,12 +33,10 @@ await c.getByLabel("Buscar música").fill("lua cheia");
 await c.getByRole("heading", { name: "No YouTube" }).waitFor();
 await c.getByText("Versão sem voz").waitFor();
 await foto(c, "busca");
-if (!(await c.getByRole("button", { name: /Minhas\s*1/ }).count())) {
-  await c.getByRole("button", { name: /Lua Cheia \| Banda/ }).click();
-  await c.waitForTimeout(400);
+if (!(await c.getByText("Na sua fila").count())) {
+  await c.getByRole("button", { name: /Lua Cheia.*Banda Maré/ }).click(); // um toque e pronto
+  await c.getByText("na fila.").waitFor();
   await foto(c, "pedir");
-  await c.getByRole("button", { name: "Colocar na fila" }).click();
-  await c.getByText("Música na fila.").waitFor();
 }
 await c.getByRole("button", { name: "Fila", exact: true }).click();
 await c.waitForTimeout(2500);
@@ -49,6 +49,14 @@ await foto(a, "musica");
 await a.goto(url + "/ajustes");
 await a.waitForTimeout(500);
 await foto(a, "ajustes");
+
+await a.goto(url + "/");
+await a.waitForTimeout(400);
+await foto(a, "eventos");
+const e = await b.newPage({ ...devices["Pixel 7"], locale: "pt-BR" });
+await e.goto(url);
+await e.waitForTimeout(400);
+await foto(e, "entrada");
 
 const p = await casa.newPage();
 vigiar(p, "palco");

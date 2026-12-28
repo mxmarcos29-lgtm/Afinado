@@ -3,7 +3,7 @@ import type { NotaMusical, Verso } from "./api";
 export type Exigencia = "leve" | "normal" | "dura";
 /** Distância em semitons que ainda vale tudo, e a que já não vale nada. */
 const TOLERA: Record<Exigencia, [number, number]> = { leve: [1.2, 3], normal: [0.8, 2.4], dura: [0.45, 1.5] };
-const ATRASOS = Array.from({ length: 16 }, (_, i) => i * 0.02); // até 300 ms de microfone + caixa de som
+const atrasos = (max: number) => Array.from({ length: Math.round(max / 0.02) + 1 }, (_, i) => i * 0.02);
 export type Juizo = "Perfeito" | "Ótimo" | "Bom" | "Quase";
 export interface Resultado { nota: number; afinacao: number; presenca: number; ritmo: number }
 
@@ -20,19 +20,22 @@ export function distancia(voz: number, nota: number): number {
 export class Juiz {
   #quadros: { t: number; dt: number; voz: number }[] = [];
   #i = 0;
-  #pontos = new Float64Array(ATRASOS.length);
+  #atrasos: number[];
+  #pontos: Float64Array;
   #melhor = 3;
   #versos: { ini: number; fim: number; notas: NotaMusical[] }[];
   #julgados = 0;
   tom = 0;
 
-  constructor(private notas: NotaMusical[], versos: Verso[], private exigencia: Exigencia = "normal") {
+  constructor(private notas: NotaMusical[], versos: Verso[], private exigencia: Exigencia = "normal", atrasoMax = 0.3) {
+    this.#atrasos = atrasos(atrasoMax); // microfone + caixa de som; pelo celular, também a rede
+    this.#pontos = new Float64Array(this.#atrasos.length);
     this.#versos = versos
       .map((v) => ({ ini: v.ini, fim: v.fim, notas: notas.filter((n) => n[0] < v.fim && n[1] > v.ini) }))
       .filter((v) => v.notas.length > 0);
   }
 
-  get atraso() { return ATRASOS[this.#melhor]!; }
+  get atraso() { return this.#atrasos[this.#melhor]!; }
   get temMelodia() { return this.notas.length > 0; }
 
   valor(d: number): number {
@@ -54,7 +57,7 @@ export class Juiz {
     const v = voz - this.tom;
     this.#quadros.push({ t, dt, voz: v });
     if (Number.isNaN(v)) return;
-    ATRASOS.forEach((a, k) => {
+    this.#atrasos.forEach((a, k) => {
       const n = this.notaEm(t - a);
       if (n) this.#pontos[k]! += dt * (this.valor(distancia(v, n[2])) - 0.3);
     });
@@ -114,5 +117,19 @@ export class Juiz {
   voltar(t: number): void {
     this.#quadros = this.#quadros.filter((q) => q.t < t);
     this.#julgados = Math.max(0, this.#versos.findIndex((v) => v.fim > t));
+  }
+}
+
+/**
+ * Acerta o relógio do celular com o do palco. O menor intervalo entre "saiu de lá" e "chegou aqui" é o da rede sem
+ * engasgo; o que passar disso é engasgo e não pode deslocar o canto.
+ */
+export class RelogioDoCelular {
+  #vistos: { quando: number; dif: number }[] = [];
+  /** Recebe a hora do celular e a daqui, em ms; devolve a hora daqui em que aquilo aconteceu. */
+  acertar(la: number, aqui: number): number {
+    this.#vistos = this.#vistos.filter((x) => aqui - x.quando < 15000);
+    this.#vistos.push({ quando: aqui, dif: aqui - la });
+    return la + Math.min(...this.#vistos.map((x) => x.dif));
   }
 }

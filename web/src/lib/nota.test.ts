@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NotaMusical, Verso } from "./api";
 import { Afinador } from "./afinador";
-import { distancia, Juiz } from "./nota";
+import { distancia, Juiz, RelogioDoCelular } from "./nota";
 
 const notas: NotaMusical[] = Array.from({ length: 24 }, (_, i) => [i * 0.6 + 1, i * 0.6 + 1.5, 57 + [0, 2, 4, 5, 7, 4][i % 6]!]);
 const versos: Verso[] = [0, 1, 2, 3].map((k) => ({ ini: 1 + k * 3.6, fim: 1 + k * 3.6 + 3.5, certeza: 1, palavras: [] }));
@@ -40,6 +40,22 @@ describe("nota", () => {
   });
   it("uma nota só, do começo ao fim, não engana", () => expect(cantar(() => 57).nota).toBeLessThan(62));
   it("em silêncio, zero", () => expect(cantar(() => NaN).nota).toBe(0));
+});
+
+describe("pelo celular", () => {
+  it("rede que engasga não derruba a nota", () => {
+    const j = new Juiz(notas, versos, "normal", 0.5), r = new RelogioDoCelular();
+    const chegadas: { aqui: number; la: number; voz: number }[] = [];
+    let s = 7;
+    for (let ms = 0; ms < 17000; ms += 50) {
+      const n = notas.find((x) => x[0] <= ms / 1000 - 0.05 && x[1] > ms / 1000 - 0.05);
+      s = (s * 16807) % 2147483647;
+      // relógio 1 hora à frente, 90 ms de rede e até 250 ms de engasgo
+      chegadas.push({ la: ms + 3.6e6, aqui: ms + 90 + (s % 5 === 0 ? s % 250 : s % 15), voz: n ? n[2] : NaN });
+    }
+    for (const c of chegadas) j.ouvir(r.acertar(c.la, c.aqui) / 1000, 0.05, c.voz);
+    expect(j.resultado().nota).toBeGreaterThan(93);
+  });
 });
 
 describe("afinador", () => {

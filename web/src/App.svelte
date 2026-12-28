@@ -39,12 +39,13 @@
 {/if}
 
 <div class="recados" role="status">
-  {#each recados.lista as r (r.id)}<p class={{ ruim: r.ruim }}>{r.texto}</p>{/each}
+  {#each recados.lista as r (r.id)}<p class={{ ruim: r.ruim }}><span>{r.texto}</span>{#if r.acao}<button onclick={() => { r.acao?.fazer(); recados.tirar(r.id); }}>{r.acao.nome}</button>{/if}</p>{/each}
 </div>
 
 <style>
   .espera { min-height: 100dvh; display: grid; place-items: center; padding: 24px; color: var(--fraco); }
   .recados { position: fixed; z-index: 100; inset: auto 16px calc(140px + env(safe-area-inset-bottom)); display: grid; gap: 8px; justify-items: center; pointer-events: none; }
-  .recados p { max-width: 480px; padding: 12px 18px; border-radius: 16px; background: #fff; color: #14161a; font-weight: 600; box-shadow: 0 8px 32px #0008; animation: entra 0.25s var(--sai); }
-  .recados .ruim { background: #5b1a12; color: #fff; }
+  .recados p { max-width: 480px; padding: 12px 18px; border-radius: 16px; background: var(--tinta); color: var(--creme); display: flex; align-items: center; gap: 4px; font-weight: 600; box-shadow: 0 8px 32px #07080f40; animation: entra 0.25s var(--sai); }
+  .recados .ruim { background: #a3201a; color: #fff; }
+  .recados button { pointer-events: auto; min-height: 44px; margin: -10px -12px -10px 0; padding: 0 14px; color: var(--laranja); font-weight: 700; }
 </style>

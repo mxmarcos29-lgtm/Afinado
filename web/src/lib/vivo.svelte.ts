@@ -1,6 +1,8 @@
 import type { Estado, Tocando } from "./api";
 
 export interface Comando { acao: string; valor: number | null }
+/** O que o celular de quem canta manda: hora dele e pares [há quantos ms, altura]. */
+export interface Canto { t: number; v: [number, number | null][] }
 
 /** Estado do evento em tempo real, com reconexão. */
 export class Vivo {
@@ -13,7 +15,7 @@ export class Vivo {
   #espera = 500;
   #t = 0;
 
-  constructor(private evento: number, private palco = false, private comando?: (c: Comando) => void) {
+  constructor(private evento: number, private palco = false, private comando?: (c: Comando) => void, private canto?: (c: Canto) => void) {
     this.#abrir();
     document.addEventListener("visibilitychange", this.#voltou);
   }
@@ -35,6 +37,7 @@ export class Vivo {
       if (m.tipo === "estado") { m.fila ??= []; m.notas ??= []; this.estado = m; this.tocando = m.palco; }
       else if (m.tipo === "tocando") this.tocando = m;
       else if (m.tipo === "controle") this.comando?.(m);
+      else if (m.tipo === "canto") this.canto?.(m);
     };
     w.onclose = (e) => {
       if (this.#ws !== w) return;
@@ -45,8 +48,10 @@ export class Vivo {
     };
   }
 
-  contar(d: Partial<Tocando>) {
-    if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(JSON.stringify({ tipo: "tocando", ...d }));
+  contar(d: Partial<Tocando>) { this.#mandar({ tipo: "tocando", ...d }); }
+  cantar(c: Canto) { this.#mandar({ tipo: "canto", ...c }); }
+  #mandar(d: object) {
+    if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(JSON.stringify(d));
   }
 
   fechar() {

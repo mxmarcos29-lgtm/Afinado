@@ -20,7 +20,7 @@ import httpx
 import numpy as np
 import soundfile as sf
 
-from . import VERSAO
+from . import VERSAO, mvsep
 from .processar import Oficina
 
 log = logging.getLogger("cantoria-pc")
@@ -39,6 +39,26 @@ def configurar(arquivo: Path) -> dict:
     c |= {"servidor": s, "chave": input("Chave do PC: ").strip()}
     arquivo.write_text(json.dumps(c, indent=2), encoding="utf8")
     return c
+
+
+def configurar_mvsep(arquivo: Path) -> None:
+    c = json.loads(arquivo.read_text(encoding="utf8")) if arquivo.is_file() else {}
+    print("\nO MVSep separa a voz nos computadores deles: a música é enviada pela internet para fora da sua casa.")
+    print("A Cantoria manda sem o título e pede para apagar assim que recebe o resultado.")
+    print("Em outubro de 2026 o MVSep sofreu uma invasão. Use uma senha que você não usa em outro lugar.")
+    print("A chave fica em https://mvsep.com/user-api. Deixe em branco para voltar a separar só neste PC.\n")
+    chave = input("Chave do MVSep: ").strip()
+    if chave:
+        nomes = list(mvsep.MODELOS)
+        for i, n in enumerate(nomes, 1):
+            print(f"  {i}. {mvsep.MODELOS[n].nome}")
+        q = input("Modelo [1]: ").strip()
+        c["mvsep"] = {"chave": chave, "modelo": nomes[int(q) - 1] if q in "123"[: len(nomes)] and q else nomes[0]}
+        print("\nPronto. Se o MVSep falhar, a música é separada neste PC.")
+    else:
+        c.pop("mvsep", None)
+        print("\nMVSep desligado.")
+    arquivo.write_text(json.dumps(c, indent=2), encoding="utf8")
 
 
 def acordado(sim: bool) -> None:
@@ -157,15 +177,20 @@ def principal() -> None:
     a = argparse.ArgumentParser(prog="cantoria-pc", description=__doc__.splitlines()[0])
     a.add_argument("--config", type=Path, default=CASA / "config.json")
     a.add_argument("--modelos", type=Path, default=CASA / "modelos")
-    a.add_argument("--qualidade", choices=["auto", "rapida", "melhor"], default="auto")
     a.add_argument("--sem-gpu", action="store_true")
     a.add_argument("--uma", action="store_true", help="faz uma tarefa e sai (para testes)")
+    a.add_argument("--mvsep", action="store_true", help="liga ou desliga a separação pelo MVSep e sai")
     v = a.parse_args()
+    if v.mvsep:
+        return configurar_mvsep(v.config)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s  %(message)s", datefmt="%H:%M:%S")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     c = configurar(v.config)
-    of = Oficina(v.modelos, v.qualidade, not v.sem_gpu)
+    fora = mvsep.MVSep(**c["mvsep"]) if c.get("mvsep") else None
+    of = Oficina(v.modelos, not v.sem_gpu, fora)
     log.info("Cantoria PC %s, usando %s", VERSAO, of.aparelho)
+    if fora:
+        log.info("A voz é separada pelo MVSep, com %s.", fora.modelo.nome)
     http = httpx.Client(base_url=c["servidor"], headers={"Authorization": f"Bearer {c['chave']}"},
                         timeout=httpx.Timeout(60, connect=10), trust_env=False)
     oferta = {"nome": (c.get("nome") or platform.node() or "PC")[:40], "gpu": of.aparelho, "versao": VERSAO}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 from dataclasses import dataclass, field
 
 from fastapi import WebSocket
@@ -58,6 +59,19 @@ class Central:
                     l.saida = asyncio.Queue()
                     asyncio.ensure_future(_fechar(l.ws))
         return n
+
+
+def canto(v: dict) -> dict | None:
+    """Confere o que o celular mandou: hora dele e pares [há quantos ms, altura em MIDI ou nada]."""
+    def num(x, de: float, ate: float) -> bool:
+        return type(x) in (int, float) and math.isfinite(x) and de <= x <= ate
+
+    vs = v.get("v")
+    if not num(v.get("t"), 0, 1e13) or not isinstance(vs, list) or not 0 < len(vs) <= 40:
+        return None
+    if not all(isinstance(p, list) and len(p) == 2 and num(p[0], 0, 5000) and (p[1] is None or num(p[1], 0, 127)) for p in vs):
+        return None
+    return {"tipo": "canto", "t": v["t"], "v": vs}
 
 
 async def _fechar(ws: WebSocket) -> None:

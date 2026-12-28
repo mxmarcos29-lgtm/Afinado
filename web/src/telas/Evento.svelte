@@ -141,9 +141,9 @@
   aside { display: grid; gap: 12px; align-content: start; }
   aside .botao:not(.limpo) { flex: 1; }
   .qr { max-width: 220px; }
-  .codigo { font: 800 2rem var(--titulo); letter-spacing: 0.12em; }
+  .codigo { font: 700 2rem var(--titulo); letter-spacing: 0.12em; }
   .link { overflow-wrap: anywhere; user-select: all; }
-  .alerta { color: var(--manga); }
+  .alerta { color: var(--erro); }
   .aviso { padding: 8px 16px; background: var(--mais); border-radius: 14px; }
   .nota, .pessoa { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 6px 0; }
   @media (max-width: 820px) { .colunas { grid-template-columns: minmax(0, 1fr); gap: 40px; } .larga { display: none; } }

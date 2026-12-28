@@ -15,9 +15,9 @@
 </dialog>
 
 <style>
-  dialog { border: 0; padding: 0; color: inherit; background: var(--alto); width: 100%; max-width: 480px; max-height: 88dvh; margin: auto auto 0; border-radius: 24px 24px 0 0; overflow-y: auto; overscroll-behavior: contain; animation: sobe 0.35s var(--sai); }
+  dialog { border: 0; padding: 0; color: var(--texto); background: var(--alto); width: 100%; max-width: 480px; max-height: 88dvh; margin: auto auto 0; border-radius: 24px 24px 0 0; overflow-y: auto; overscroll-behavior: contain; animation: sobe 0.35s var(--sai); }
   .larga { max-width: 720px; }
-  dialog::backdrop { background: #000a; animation: some 0.2s; }
+  dialog::backdrop { background: #07080fb3; animation: some 0.2s; }
   .dentro { padding: 20px 20px calc(24px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
   header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   header .icone { margin: -8px -8px -8px 0; }

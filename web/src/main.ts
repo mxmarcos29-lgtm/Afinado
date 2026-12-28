@@ -1,5 +1,4 @@
-import "@fontsource-variable/bricolage-grotesque";
-import "@fontsource-variable/figtree";
+import "@fontsource-variable/host-grotesk";
 import "./estilo.css";
 import { mount } from "svelte";
 import App from "./App.svelte";

@@ -15,6 +15,7 @@ export interface Evento {
 export interface NotaDada { id: number; cantor: string; nota: number; titulo: string; artista: string }
 export interface Tocando {
   pedido: number | null; tempo: number; duracao: number; tocando: boolean; voz: number; instrumental: number; tom: number;
+  mic?: "palco" | "celular";
 }
 export interface Estado { evento: Evento | null; fila: Pedido[]; notas: NotaDada[]; cantadas: number; palco: Tocando | null; pc: boolean }
 export type Palavra = [texto: string, ini: number, fim: number];

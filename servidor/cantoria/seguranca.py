@@ -57,3 +57,9 @@ class Freio:
             if contar:
                 d.append(agora)
             return True
+
+    def perdoar(self, chave: str) -> None:
+        """Tira a última contagem: a tentativa estava certa. Contar antes e tirar depois não deixa brecha para rajadas."""
+        with self._t:
+            if self._v[chave]:
+                self._v[chave].pop()

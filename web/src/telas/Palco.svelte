@@ -10,18 +10,20 @@
   import SkipForward from "@lucide/svelte/icons/skip-forward";
   import { onDestroy } from "svelte";
   import { api, capa, dia, ler, tempo, tomTexto, virgula, type DadosPalco, type Pedido } from "../lib/api";
-  import { Juiz, type Exigencia, type Juizo, type Resultado } from "../lib/nota";
+  import { CARTAZ, NOITE, TINTA } from "../lib/cores";
+  import { distancia, Juiz, RelogioDoCelular, type Exigencia, type Juizo, type Resultado } from "../lib/nota";
   import { recados, rota } from "../lib/rota.svelte";
   import { Som } from "../lib/som";
-  import { Vivo, type Comando } from "../lib/vivo.svelte";
+  import { Vivo, type Canto, type Comando } from "../lib/vivo.svelte";
   import Folha from "../partes/Folha.svelte";
+  import Grao from "../partes/Grao.svelte";
   import Letra from "../partes/Letra.svelte";
   import Melodia from "../partes/Melodia.svelte";
   import Qr from "../partes/Qr.svelte";
 
   let { evento }: { evento: number } = $props();
   // svelte-ignore state_referenced_locally
-  const vivo = new Vivo(evento, true, comandar);
+  const vivo = new Vivo(evento, true, comandar, ouvirCelular);
   const estado = $derived(vivo.estado);
   $effect(() => { if (vivo.expulso) location.reload(); });
 
@@ -47,6 +49,7 @@
   let contador = $state(0);
   let letraEl = $state<Letra>(), melodiaEl = $state<Melodia>(), videoEl = $state<HTMLVideoElement>();
   let mexeu = $state(0), visivel = $state(true);
+  const ponto = Math.max(1, innerWidth / 1100); // grão do mesmo tamanho aparente em TV Full HD ou 4K
   let endereco = $state("");
   ler<{ endereco: string }>("/endereco").then((r) => (endereco = r.endereco || location.origin)).catch(() => (endereco = location.origin));
 
@@ -56,20 +59,36 @@
     espera.find((p) => p.dados?.tocavel && (p.dados.separada || p.dados.estado === "pronta" || !estado?.pc)) ?? espera.find((p) => p.dados?.tocavel) ?? null,
   );
   const link = $derived(estado?.evento ? `${endereco}/e/${estado.evento.codigo}` : "");
-  const temNota = $derived(!!dados?.notas.length && micOk);
+  /** Sem microfone neste computador, quem canta pode usar o próprio celular. */
+  const peloCelular = $derived(aj.mic === "celular" || !micOk);
+  let celularOuvido = $state(false);
+  const temNota = $derived(!!dados?.notas.length && (peloCelular ? celularOuvido : true));
+  $effect(() => { if (aberto && vivo.ligado) { void peloCelular; contar(); } });
 
   async function abrir() {
     som ??= new Som();
     som.aoTerminar = terminar;
+    document.documentElement.requestFullscreen?.().catch(() => {});
     await som.ctx.resume();
+    // Página recarregada no meio de uma música: quem estava cantando volta para o começo da fila.
+    // Só abre depois que a fila chega corrigida, senão o botão ainda chamaria a pessoa seguinte.
+    const parou = estado?.fila.find((p) => p.estado === "cantando")?.id;
+    if (parou) {
+      await api("POST", `/eventos/${evento}/palco`, { acao: "devolver", pedido: parou }).catch(() => {});
+      for (let i = 0; i < 30 && estado?.fila.some((p) => p.id === parou && p.estado === "cantando"); i++) await new Promise((r) => setTimeout(r, 100));
+    }
     aberto = true;
     await ligarMic();
-    document.documentElement.requestFullscreen?.().catch(() => {});
     void navigator.wakeLock?.request("screen").catch(() => {});
     armar();
   }
   async function ligarMic() {
     micErro = "";
+    if (aj.mic === "celular") {
+      som!.desligarMic();
+      micOk = false;
+      return;
+    }
     try {
       await som!.ligarMic(aj.mic, aj.eco);
       micOk = true;
@@ -78,7 +97,7 @@
       micOk = false;
       const n = (e as Error).name;
       micErro = n === "NotAllowedError" ? "O navegador bloqueou o microfone. Libere nas permissões do site para ter nota."
-        : n === "NotFoundError" ? "Nenhum microfone encontrado. Dá para cantar, mas sem nota."
+        : n === "NotFoundError" ? "Nenhum microfone encontrado neste computador. Quem canta pode usar o próprio celular para ter nota."
         : n === "OverconstrainedError" ? "O microfone escolhido foi desligado. Escolha outro." : (e as Error).message;
     }
     mics = (await navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? []).filter((d) => d.kind === "audioinput" && d.deviceId);
@@ -114,7 +133,9 @@
       tom = 0;
       await som.mudarTom(0);
       som.volumes(aj.voz, aj.instrumental);
-      juiz = new Juiz(dados.notas, dados.letra?.linhas ?? [], aj.exigencia);
+      juiz = new Juiz(dados.notas, dados.letra?.linhas ?? [], aj.exigencia, peloCelular ? 0.5 : 0.3);
+      celularOuvido = false;
+      doCelular = [];
       parcial = null;
       juizo = null;
       agora = 0;
@@ -201,7 +222,22 @@
     if (t < 1) parcial = null;
   }
   const contar = () => vivo.contar(fase === "cantando"
-    ? { pedido: pedido?.id ?? null, tempo: agora, duracao: som?.duracao ?? 0, tocando, voz: aj.voz, instrumental: aj.instrumental, tom } : { pedido: null, tocando: false });
+    ? { mic: peloCelular ? "celular" : "palco", pedido: pedido?.id ?? null, tempo: agora, duracao: som?.duracao ?? 0, tocando, voz: aj.voz, instrumental: aj.instrumental, tom } : { mic: peloCelular ? "celular" : "palco", pedido: null, tocando: false });
+
+  // -- celular de quem canta: chega só a altura da voz, sem áudio -----------------------------------
+  const relogioCelular = new RelogioDoCelular();
+  let doCelular: { t: number; voz: number }[] = [];
+  function ouvirCelular(c: Canto) {
+    if (!peloCelular || !som || !tocando || !dados) return;
+    const agoraMs = performance.now(), base = relogioCelular.acertar(c.t, agoraMs), t = som.tempo - dados.musica.atraso;
+    for (const [ha, voz] of c.v) doCelular.push({ t: t - (agoraMs - base + ha) / 1000, voz: voz ?? NaN });
+    celularOuvido = true;
+  }
+  function julgar(tm: number, dt: number, voz: number) {
+    juiz!.ouvir(tm, dt, voz);
+    const tv = tm - juiz!.atraso, n = juiz!.notaEm(tv);
+    melodiaEl?.cantar(tv, voz - tom, n, n ? juiz!.valor(distancia(voz - tom, n[2])) : 0);
+  }
 
   // -- a cada quadro -------------------------------------------------------------------------------
   let quadro = 0, ultimo = 0, segundo = 0;
@@ -217,10 +253,13 @@
     letraEl?.passo(t - dados.musica.atraso);
     if (juiz?.temMelodia) {
       const tm = t - dados.musica.atraso;
-      if (tocando && micOk) juiz.ouvir(tm, dt, voz);
-      const tv = tm - juiz.atraso, n = juiz.notaEm(tv);
-      melodiaEl?.passo(tm, tv, tocando ? voz - tom : NaN, n, n ? juiz.valor(((voz - tom - n[2] + 18) % 12 + 12) % 12 - 6) : 0);
-      const v = tocando && micOk ? juiz.verso(tm) : null;
+      if (peloCelular) {
+        for (const x of doCelular) julgar(x.t, 0.05, x.voz);
+        doCelular = [];
+      } else if (tocando) julgar(tm, dt, voz);
+      melodiaEl?.passo(tm, tm - juiz.atraso - (peloCelular ? 0.25 : 0));
+      // Pelo celular o fim do verso ainda está a caminho: espera um pouco antes de julgar.
+      const v = tocando && temNota ? juiz.verso(tm - (peloCelular ? 0.4 : 0)) : null;
       if (v) { juizo = { texto: v.juizo, n: (juizo?.n ?? 0) + 1 }; parcial = juiz.resultado().nota; }
     }
     if (videoEl && videoEl.readyState > 1) {
@@ -261,18 +300,20 @@
 
 <svelte:window onkeydown={tecla} onpointermove={() => { if (!visivel || Math.random() < 0.05) mexeu++; }} />
 
-<main class={{ "sem-cursor": fase === "cantando" && !visivel }}>
-  {#if dados}
+<main class={["noite", { "sem-cursor": fase === "cantando" && !visivel }]}>
+  {#if dados && fase !== "nota"}
     <div class="fundo">
       {#if dados.video && aj.video}<video bind:this={videoEl} src="/midia/{dados.musica.id}/{dados.video}" muted playsinline preload="auto"></video>
-      {:else}<img src={capa(dados.musica)} alt="" />{/if}
+      {:else}<Grao forma="arco" paradas={[[0, TINTA], ...CARTAZ.slice(1)]} cx={0.62} cy={-0.35} raio={0.95} ruido={0.05} {ponto} />{/if}
     </div>
-  {:else if proximo?.dados}<div class="fundo parado"><img src={capa(proximo.dados)} alt="" /></div>{/if}
+    <!-- O vídeo se desfaz em grão até a tinta, e a letra fica sempre sobre fundo liso. -->
+    <div class="solo"><Grao paradas={[[0.44, null], [0.62, TINTA]]} ruido={0.07} {ponto} /></div>
+  {:else}<div class="horizonte"><Grao forma="arco" paradas={NOITE} cx={1.1} cy={1.35} raio={0.5} {ponto} /></div>{/if}
 
   {#if !aberto}
     <section class="abrir">
       <h1>{estado?.evento?.nome ?? "…"}</h1>
-      <p class="fraco">Deixe esta tela na TV. Conecte o microfone antes de abrir para ter nota.</p>
+      <p class="fraco">Deixe esta tela na TV. Para ter nota, ligue um microfone aqui ou use o celular de quem canta.</p>
       <button class="botao forte grande" onclick={abrir}><Mic /> Abrir o palco</button>
       <button class="botao limpo" onclick={() => rota.ir(`/evento/${evento}`)}><ArrowLeft size={20} /> Voltar</button>
     </section>
@@ -282,7 +323,7 @@
       <div class="cantor"><p class="corta">{pedido?.cantor}</p>{#if temNota}<b class="num">{parcial === null ? "–" : virgula(parcial)}</b>{/if}</div>
     </header>
     <div class="melodia">{#if dados.notas.length}<Melodia bind:this={melodiaEl} notas={dados.notas} />{/if}
-      {#if juizo}{#key juizo.n}<p class="juizo {juizo.texto === 'Perfeito' ? 'p' : juizo.texto === 'Ótimo' ? 'o' : ''}">{juizo.texto}</p>{/key}{/if}</div>
+      {#if juizo}{#key juizo.n}<p class="juizo {juizo.texto === 'Perfeito' ? 'p' : ''}">{juizo.texto}</p>{/key}{/if}</div>
     <div class="versos">{#if dados.letra}<Letra bind:this={letraEl} letra={dados.letra} />{:else}<p class="fraco semletra">Esta música está sem letra.</p>{/if}</div>
   {:else if fase === "nota" && final}
     <section class="final">
@@ -346,7 +387,8 @@
 {#snippet rodape()}
   <div class="rodape">
     {#if proximo?.dados}
-      <div class="corta"><p class="corta chamada">{contador ? `Em ${contador} s, ` : "Agora é a vez de "}{proximo.cantor}</p><p class="fraco corta">{proximo.dados.titulo}{proximo.dados.artista ? `, ${proximo.dados.artista}` : ""}</p></div>
+      <div class="corta"><p class="corta chamada">{contador ? `Em ${contador} s, ` : "Agora é a vez de "}{proximo.cantor}</p><p class="fraco corta">{proximo.dados.titulo}{proximo.dados.artista ? `, ${proximo.dados.artista}` : ""}</p>
+        {#if peloCelular && proximo.dados.tem_notas}<p class="corta">Para ter nota, use o celular como microfone, na página do convite.</p>{/if}</div>
       <button class="botao forte grande" onclick={pular}><Play fill="currentColor" size={20} /> Cantar agora</button>
       {#if contador}<button class="botao grande" onclick={() => { clearInterval(relogio); contador = 0; aj.sozinho = false; }}>Esperar</button>{/if}
     {:else if espera.length}<p class="fraco">A próxima música ainda está sendo preparada.</p>{/if}
@@ -356,8 +398,9 @@
 {#if ajustando}
   <Folha titulo="Ajustes do palco" fechar={() => (ajustando = false)}>
     <label class="campo"><span>Microfone</span>
-      <select bind:value={aj.mic} onchange={ligarMic}><option value="">Padrão do computador</option>{#each mics as m, i (m.deviceId)}<option value={m.deviceId}>{m.label || `Microfone ${i + 1}`}</option>{/each}</select></label>
+      <select bind:value={aj.mic} onchange={ligarMic}><option value="">Padrão do computador</option><option value="celular">Celular de quem está cantando, só para a nota</option>{#each mics as m, i (m.deviceId)}<option value={m.deviceId}>{m.label || `Microfone ${i + 1}`}</option>{/each}</select></label>
     {#if micErro}<p style:color="var(--erro)">{micErro} <button class="botao limpo" onclick={ligarMic}>Tentar de novo</button></p>
+    {:else if aj.mic === "celular"}<p class="fraco">Na sua vez, a pessoa liga o microfone na página do convite, com um toque. A voz não sai em nenhuma caixa.</p>
     {:else}<div><p class="pequeno fraco">Cante para testar</p><div class="nivel"><i style:width="{Math.min(100, nivel * 100)}%"></i></div></div>{/if}
     <label class="campo"><span>Volume do microfone nas caixas do computador</span><input type="range" min="0" max="1.5" step="0.05" bind:value={aj.retorno} oninput={() => som?.retorno(aj.retorno)} />
       <small class="fraco">Deixe em zero se o microfone já sai numa mesa ou caixa de som. Longe das caixas, para não dar microfonia.</small></label>
@@ -375,10 +418,9 @@
   .sem-cursor { cursor: none; }
   main > :global(*) { grid-area: 1 / 1; }
   .fundo { position: absolute; inset: 0; animation: surge 0.8s; }
-  .fundo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#000a, #0005 30%, #0007 55%, #000d); }
-  .fundo video, .fundo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .fundo img { filter: blur(6px); scale: 1.04; }
-  .parado { opacity: 0.45; }
+  .fundo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#07080fcc, #07080f80 26%, #07080f73); }
+  .solo, .horizonte { position: absolute; inset: 0; }
+  .fundo video { width: 100%; height: 100%; object-fit: cover; display: block; }
   @keyframes surge { from { opacity: 0; } }
   section, header, .melodia, .versos, .rodape, .barra { position: relative; }
   .grande { min-height: 3.4em; padding: 0 1.8em; font-size: 1em; }
@@ -386,14 +428,13 @@
   .abrir { align-self: center; padding: 6vw; display: grid; justify-items: start; gap: 24px; max-width: 900px; }
   .abrir h1 { font-size: clamp(2.5rem, 7vw, 6rem); }
 
-  header { align-self: start; display: flex; justify-content: space-between; gap: 5vw; padding: 3.5vh 4vw; text-shadow: 0 1px 8px #000a; }
+  header { align-self: start; display: flex; justify-content: space-between; gap: 5vw; padding: 3.5vh 4vw; text-shadow: 0 1px 8px #07080faa; }
   header h2 { font-size: 1.7em; padding-bottom: 0.1em; }
   .cantor { text-align: right; flex: none; max-width: 40%; font-weight: 650; }
-  .cantor b { display: block; font: 800 2.9em/1 var(--titulo); }
+  .cantor b { display: block; font: 700 2.9em/1 var(--titulo); }
   .melodia { align-self: start; margin-top: 17vh; height: 31vh; padding: 0 2vw; }
-  .juizo { position: absolute; left: 28%; top: 100%; translate: -50% 0; font: 800 2em var(--titulo); color: #fff; animation: juizo 1.4s var(--sai) both; text-shadow: 0 2px 10px #000a; }
-  .juizo.p { color: var(--manga); }
-  .juizo.o { color: var(--verde); }
+  .juizo { position: absolute; left: 28%; top: 100%; translate: -50% 0; font: 700 2em var(--titulo); color: var(--creme); animation: juizo 1.4s var(--sai) both; text-shadow: 0 2px 10px #07080faa; }
+  .juizo.p { color: var(--laranja); }
   @keyframes juizo { 0% { opacity: 0; scale: 0.7; } 15%, 65% { opacity: 1; scale: 1; } 100% { opacity: 0; translate: -50% -30%; } }
   .versos { align-self: end; padding: 0 5vw 15vh; }
   .semletra { text-align: center; }
@@ -401,45 +442,48 @@
   .saguao { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 6vw; padding: 7vh 5vw 20vh; align-items: center; height: 100%; }
   .saguao h1 { font-size: clamp(2.25rem, 4.6vw, 8rem); margin-bottom: 3vh; }
   .qr { width: min(38vh, 100%); margin-bottom: 2vh; }
-  .codigo { font-family: var(--titulo); letter-spacing: 0.1em; color: var(--manga); }
+  .codigo { font-family: var(--titulo); letter-spacing: 0.1em; color: var(--laranja); }
   .lista h2 { font-size: 1.5em; margin-bottom: 0.8em; }
   .lista li { display: flex; align-items: center; gap: 1.1em; margin-left: calc(var(--i) * 0.9em); padding: 0.45em 0; animation: entra 0.5s var(--sai) calc(var(--i) * 50ms) backwards; }
   .lista strong { font-size: 1.2em; }
   .lista .corta { line-height: 1.35; }
-  .primeira strong { color: var(--manga); }
+  .primeira strong { color: var(--laranja); }
   .capa { width: 6.4em; height: 3.9em; flex: none; background: var(--mais); clip-path: polygon(16% 0, 100% 0, 84% 100%, 0 100%); }
   .capa img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
   .rodape { align-self: end; display: flex; align-items: center; gap: 1em; padding: 0 5vw 9.5vh; }
-  .chamada { font: 800 1.7em var(--titulo); }
+  .rodape .botao { background: var(--creme); color: var(--tinta); }
+  .rodape .botao:not(.forte) { background: var(--tinta); color: var(--creme); }
+  .barra:not(:has(.tempo)) { color: var(--tinta); }
+  .chamada { font: 700 1.7em var(--titulo); }
   .rodape .corta:first-child { flex: 1; }
 
   .final { display: grid; grid-template-columns: 3fr 2fr; gap: 6vw; align-items: center; padding: 5vh 6vw 22vh; height: 100%; }
-  .quem { font: 800 2em var(--titulo); }
-  .valor { font: 800 clamp(6rem, 17vw, 30rem)/0.95 var(--titulo); letter-spacing: -0.05em; color: var(--manga); animation: cresce 0.9s var(--sai); }
+  .quem { font: 700 2em var(--titulo); }
+  .valor { font: 700 clamp(6rem, 17vw, 30rem)/0.95 var(--titulo); letter-spacing: -0.05em; color: var(--laranja); animation: cresce 0.9s var(--sai); }
   .final h2 { font-size: 2.2em; margin: 0.2em 0; }
   @keyframes cresce { from { opacity: 0; scale: 0.8; } }
   dl { display: grid; gap: 1.4em; }
   dl div { display: grid; grid-template-columns: 1fr auto; font-size: 1.2em; font-weight: 650; }
-  dd { font: 800 1.2em var(--titulo); }
-  dl i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #fff var(--v), #fff3 var(--v)); }
+  dd { font: 700 1.2em var(--titulo); }
+  dl i { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--creme) var(--v), #fff0dc33 var(--v)); }
 
   .barra { align-self: end; justify-self: center; width: min(1200px, 94vw); margin-bottom: 2vh; transition: opacity 0.3s, translate 0.3s var(--sai); font-size: 1rem; }
   .barra:not(:has(.tempo)) { width: 90vw; }
-  .barra:has(.tempo) { background: #0b0c0ed9; backdrop-filter: blur(16px); border-radius: 24px; padding: 8px 16px; }
+  .barra:has(.tempo) { background: #07080fe6; backdrop-filter: blur(16px); border-radius: 24px; padding: 8px 16px; }
   .some { opacity: 0; translate: 0 20px; pointer-events: none; }
   .some:focus-within { opacity: 1; translate: 0; pointer-events: auto; }
   .tempo { display: flex; gap: 12px; align-items: center; }
   .botoes { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-  .cheio { background: #fff; color: #0b0c0e; }
+  .cheio { background: var(--creme); color: var(--tinta); }
   .grupo { display: flex; align-items: center; }
   .grupo .num { min-width: 7.5em; text-align: center; font-weight: 650; }
   .faixa { display: flex; align-items: center; gap: 8px; font-weight: 650; margin-left: 8px; }
   .faixa input { width: 110px; }
   .fim { margin-left: auto; display: flex; }
   .nivel { height: 10px; margin-top: 8px; border-radius: 5px; background: var(--mais); overflow: hidden; }
-  .nivel i { display: block; height: 100%; background: var(--verde); }
-  .caiu { position: absolute; top: 2vh; justify-self: center; background: #5b1a12; padding: 8px 18px; border-radius: 99px; }
+  .nivel i { display: block; height: 100%; background: var(--azul); }
+  .caiu { position: absolute; top: 2vh; justify-self: center; background: #a3201a; padding: 8px 18px; border-radius: 99px; }
   @media (max-width: 800px) {
     .saguao, .final { grid-template-columns: minmax(0, 1fr); align-content: center; overflow-y: auto; gap: 24px; }
     .rodape { flex-wrap: wrap; }

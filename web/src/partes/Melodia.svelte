@@ -12,12 +12,14 @@
   $effect(() => { void notas; rastro = []; });
 
   export function limpar() { rastro = []; }
-  /** t: tempo da música; voz: midi já sem a mudança de tom; valor: 0 a 1 */
-  export function passo(t: number, tVoz: number, voz: number, nota: NotaMusical | null, valor: number) {
-    if (!Number.isNaN(voz)) {
-      const perto = nota ?? notas.find((n) => n[1] > tVoz);
-      if (perto) rastro.push({ t: tVoz, y: perto[2] + distancia(voz, perto[2]), bom: nota ? valor : -1 });
-    }
+  /** tVoz: tempo da música em que se cantou; voz: midi já sem a mudança de tom; valor: 0 a 1 */
+  export function cantar(tVoz: number, voz: number, nota: NotaMusical | null, valor: number) {
+    if (Number.isNaN(voz)) return;
+    const perto = nota ?? notas.find((n) => n[1] > tVoz);
+    if (perto) rastro.push({ t: tVoz, y: perto[2] + distancia(voz, perto[2]), bom: nota ? valor : -1 });
+  }
+  /** t: tempo da música; tVoz: até onde a voz já chegou */
+  export function passo(t: number, tVoz: number) {
     const c = tela?.getContext("2d");
     if (!c) return;
     const px = devicePixelRatio, w = tela.clientWidth, h = tela.clientHeight;
@@ -35,7 +37,7 @@
     c.lineCap = "round";
     for (const n of vis) {
       const agora = n[0] <= t && n[1] > t;
-      c.strokeStyle = agora ? "#ffffff" : n[1] <= t ? "#ffffff55" : "#ffffffa6";
+      c.strokeStyle = agora ? "#fff0dc" : n[1] <= t ? "#fff0dc55" : "#fff0dcb0";
       c.lineWidth = g;
       c.beginPath();
       c.moveTo(x(n[0]) + g / 2, y(n[2]));
@@ -45,8 +47,8 @@
     c.lineWidth = g * 0.9;
     for (let k = 1; k < rastro.length; k++) {
       const a = rastro[k - 1]!, b = rastro[k]!;
-      if (b.t - a.t > 0.08 || Math.abs(a.y - b.y) > 3) continue;
-      c.strokeStyle = b.bom < 0 ? "#ffffff66" : b.bom > 0.5 ? "#ffb21a" : "#ff8a7a";
+      if (b.t - a.t > 0.13 || Math.abs(a.y - b.y) > 3) continue;
+      c.strokeStyle = b.bom < 0 ? "#fff0dc66" : b.bom > 0.5 ? "#ff8f2b" : "#e8382c";
       c.beginPath();
       c.moveTo(x(a.t), y(a.y));
       c.lineTo(x(b.t), y(b.y));
@@ -54,7 +56,7 @@
     }
     const u = rastro.at(-1);
     if (u && tVoz - u.t < 0.12) {
-      c.fillStyle = u.bom > 0.5 ? "#ffb21a" : "#fff";
+      c.fillStyle = u.bom > 0.5 ? "#ff8f2b" : "#fff0dc";
       c.beginPath();
       c.arc(x(u.t), y(u.y), g * 1.15, 0, 7);
       c.fill();

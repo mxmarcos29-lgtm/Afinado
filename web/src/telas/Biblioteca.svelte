@@ -85,7 +85,7 @@
   .topo { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; }
   .conta { margin: 16px 0 4px; }
   .vazio { padding: 32px 0; }
-  .alerta { color: var(--manga); flex: none; }
+  .alerta { color: var(--erro); flex: none; }
   .erro { color: var(--erro); }
   form, section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   section .botao { justify-self: start; }
