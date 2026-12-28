@@ -59,7 +59,7 @@ let atraso;
 p.on("request", (r) => { if (r.url().endsWith("/notas")) atraso = r.postDataJSON().detalhes.atraso; });
 await p.getByText("lugar da noite").waitFor({ timeout: 45000 });
 const nota = +(await p.locator(".valor").textContent()).replace(",", ".");
-console.log(nota >= 85 ? "certo" : "ERRADO", nota, "atraso", atraso, (await p.locator("dl").innerText()).replace(/\s+/g, " "), erros.join("\n"));
+console.log(nota >= 85 ? "certo" : "ERRADO", nota, "atraso", atraso, erros.join("\n"));
 await casa.request.delete(`${url}/api/eventos/${ev}`, { headers: origin });
 await b.close();
 process.exit(nota >= 85 && !erros.length ? 0 : 1);

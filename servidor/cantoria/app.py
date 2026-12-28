@@ -241,7 +241,9 @@ def criar_app() -> FastAPI:
             p["dados"] = ms.get(p["musica"])
         notas = b.todos(
             "SELECT n.id, n.cantor, n.nota, m.titulo, m.artista, n.criado FROM notas n JOIN musicas m ON m.id=n.musica"
-            " WHERE n.evento=? ORDER BY n.nota DESC, n.id LIMIT 30", ev)
+            # enquanto o palco faz suspense, a nota não aparece nos celulares
+            " WHERE n.evento=? AND NOT EXISTS (SELECT 1 FROM pedidos p WHERE p.id=n.pedido AND p.estado='cantando')"
+            " ORDER BY n.nota DESC, n.id LIMIT 30", ev)
         cantadas = b.valor("SELECT COUNT(*) FROM pedidos WHERE evento=? AND estado='cantada'", ev)
         return {"evento": e, "fila": ps, "notas": notas, "cantadas": cantadas,
                 "palco": central.tocando.get(ev), "pc": pc_ligado()}
@@ -375,15 +377,20 @@ def criar_app() -> FastAPI:
         acao: Literal["chamar", "terminou", "pular", "devolver"]
         pedido: int
 
+    # Palco fechado no meio: volta para a fila, a não ser que a nota já tenha saído.
+    VOLTA = "CASE WHEN id IN (SELECT pedido FROM notas) THEN 'cantada' ELSE 'espera' END"
+
     @app.post("/api/eventos/{ev}/palco")
     def palco(ev: int, v: Palco, q: Admin):
         pedido_de(ev, v.pedido, q)
         with b.transacao():
             if v.acao == "chamar":
-                b.fazer("UPDATE pedidos SET estado='espera' WHERE evento=? AND estado='cantando' AND id<>?", ev, v.pedido)
+                b.fazer(f"UPDATE pedidos SET estado={VOLTA} WHERE evento=? AND estado='cantando' AND id<>?", ev, v.pedido)
                 b.mudar("eventos", ev, estado="ao_vivo")
-            b.mudar("pedidos", v.pedido, estado={"chamar": "cantando", "terminou": "cantada",
-                                                 "pular": "pulada", "devolver": "espera"}[v.acao])
+            if v.acao == "devolver":
+                b.fazer(f"UPDATE pedidos SET estado={VOLTA} WHERE id=?", v.pedido)
+            else:
+                b.mudar("pedidos", v.pedido, estado={"chamar": "cantando", "terminou": "cantada", "pular": "pulada"}[v.acao])
         central.mudou(ev)
         return {"ok": True}
 

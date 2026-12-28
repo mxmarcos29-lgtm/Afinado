@@ -81,6 +81,6 @@ await foto(p, "palco-controles");
 await p.getByText("lugar da noite").waitFor({ timeout: 45000 });
 await p.waitForTimeout(1000);
 await foto(p, "palco-nota");
-console.log("nota:", (await p.locator(".valor").textContent()).trim(), (await p.locator("dl").innerText()).replace(/\s+/g, " "));
+console.log("nota:", (await p.locator(".valor").textContent()).trim());
 console.log(erros.join("\n") || "sem erros no console");
 await b.close();

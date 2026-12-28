@@ -41,7 +41,7 @@ async function cantar(nome, { voz, instrumental, teclas, minimo, maximo }) {
   await p.getByText("lugar da noite").waitFor({ timeout: 45000 }).catch(() => {});
   const nota = +((await p.locator(".valor").textContent({ timeout: 1000 }).catch(() => "0")) ?? "0").replace(",", ".");
   const ok = nota >= minimo && nota <= maximo;
-  console.log(ok ? "certo " : "ERRADO", nome, nota, `atraso ${atraso}`, (await p.locator("dl").innerText({ timeout: 1000 }).catch(() => "")).replace(/\s+/g, " "));
+  console.log(ok ? "certo " : "ERRADO", nome, nota, `atraso ${atraso}`);
   await req.delete(`${url}/api/eventos/${ev}`, { headers: { origin: url } });
   await x.close();
   return ok;

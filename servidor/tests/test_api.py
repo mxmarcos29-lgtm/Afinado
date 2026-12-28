@@ -165,7 +165,21 @@ def test_tempo_real_e_controle(app, adm, evento, convidado):
         assert w.receive_json()["tempo"] == 3
     r = adm.post(f"/api/eventos/{ev}/notas", json={"pedido": p, "nota": 91.24, "detalhes": {"afinacao": 90}}).json()
     assert r["posicao"] == 1
-    assert adm.get(f"/api/eventos/{ev}/estado").json()["notas"][0]["nota"] == 91.2
+    def notas():
+        return [n["nota"] for n in adm.get(f"/api/eventos/{ev}/estado").json()["notas"]]
+
+    assert notas() == []  # o palco ainda faz suspense: o celular não conta antes
+    adm.post(f"/api/eventos/{ev}/palco", json={"acao": "terminou", "pedido": p})
+    assert notas() == [91.2]
+    # palco recarregado no meio do suspense: quem já tem nota não canta de novo
+    adm.post(f"/api/eventos/{ev}/palco", json={"acao": "chamar", "pedido": p})
+    adm.post(f"/api/eventos/{ev}/palco", json={"acao": "devolver", "pedido": p})
+    assert notas() == [91.2] and nomes(adm, ev) == []
+    # o pedido apagado não leva a nota junto, nem com outra pessoa cantando
+    outro = pedir(bia, ev, musica=m).json()["id"]
+    adm.post(f"/api/eventos/{ev}/palco", json={"acao": "chamar", "pedido": outro})
+    app.state.banco.fazer("DELETE FROM pedidos WHERE id=?", p)
+    assert notas() == [91.2]
 
 
 def test_celular_manda_so_a_altura_e_so_na_vez(app, adm, evento, convidado):

@@ -14,6 +14,7 @@
   import { distancia, Juiz, RelogioDoCelular, type Exigencia, type Juizo, type Resultado } from "../lib/nota";
   import { recados, rota } from "../lib/rota.svelte";
   import { Som } from "../lib/som";
+  import { suspense, type Suspense } from "../lib/suspense";
   import { Vivo, type Canto, type Comando } from "../lib/vivo.svelte";
   import Folha from "../partes/Folha.svelte";
   import Grao from "../partes/Grao.svelte";
@@ -46,6 +47,10 @@
   let tocando = $state(false), agora = $state(0), tom = $state(0), parcial = $state<number | null>(null);
   let juizo = $state.raw<{ texto: Juizo; n: number } | null>(null);
   let final = $state.raw<(Resultado & { posicao: number; recorde: { cantor: string; nota: number } | null }) | null>(null);
+  // A nota sobe e desce antes de parar. Só depois aparecem a colocação e a próxima pessoa.
+  let mostrada = $state(0), revelada = $state(false);
+  let show: { caminho: Suspense; ini: number } | null = null;
+  let revelar = () => {};
   let contador = $state(0);
   let letraEl = $state<Letra>(), melodiaEl = $state<Melodia>(), videoEl = $state<HTMLVideoElement>();
   let mexeu = $state(0), visivel = $state(true);
@@ -158,7 +163,18 @@
     juiz = null;
     armar();
   }
+  function fazerSuspense(nota: number): Promise<void> {
+    const caminho = suspense(nota), parada = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    mostrada = 0;
+    revelada = false;
+    show = { caminho, ini: performance.now() };
+    return new Promise((pronto) => {
+      const t = setTimeout(() => revelar(), parada ? 0 : caminho.ms);
+      revelar = () => { clearTimeout(t); show = null; mostrada = nota; revelada = true; pronto(); };
+    });
+  }
   async function pular() {
+    if (fase === "nota" && !revelada) return revelar(); // com pressa: mostra logo a nota, sem passar para a próxima
     if (fase === "nota") { const p = proximo; fase = "espera"; dados = null; if (p) comecar(p); else sair(); return; }
     if (fase !== "cantando" || !pedido) { comecar(proximo); return; }
     // Quem já cantou mais da metade leva a nota; antes disso é só pular.
@@ -173,15 +189,17 @@
     const p = pedido, r = juiz?.resultado();
     if (r && temNota && r.presenca > 5) {
       final = { ...r, posicao: 0, recorde: null };
+      const acabou = fazerSuspense(r.nota);
       fase = "nota";
       await recados.tentar(async () => {
         const x = await api<{ posicao: number; recorde_anterior: { cantor: string; nota: number } | null }>("POST", `/eventos/${evento}/notas`,
           { pedido: p.id, nota: r.nota, detalhes: { afinacao: r.afinacao, presenca: r.presenca, ritmo: r.ritmo, atraso: juiz?.atraso } });
         final = { ...r, posicao: x.posicao, recorde: x.recorde_anterior };
       });
+      await acabou;
     }
     await recados.tentar(() => api("POST", `/eventos/${evento}/palco`, { acao: "terminou", pedido: p.id }));
-    if (fase === "nota") armar(); else sair();
+    if (fase === "nota") armar(); else if (pedido === p) sair();
   }
 
   // -- comandos ------------------------------------------------------------------------------------
@@ -243,6 +261,7 @@
   let quadro = 0, ultimo = 0, segundo = 0;
   function rodar(ms: number) {
     quadro = requestAnimationFrame(rodar);
+    if (show) mostrada = show.caminho.em(performance.now() - show.ini);
     if (!som) return;
     const dt = Math.min(0.1, (ms - ultimo) / 1000);
     ultimo = ms;
@@ -328,17 +347,14 @@
     <div class="versos">{#if dados.letra}<Letra bind:this={letraEl} letra={dados.letra} />{:else}<p class="fraco semletra">Esta música está sem letra.</p>{/if}</div>
   {:else if fase === "nota" && final}
     <section class="final">
-      <div>
-        <p class="quem">{pedido?.cantor}</p>
-        <p class="valor num">{virgula(final.nota)}</p>
-        <h2>{final.posicao ? `${final.posicao}º lugar da noite` : "\u00a0"}</h2>
-        <p class="fraco">{dados?.musica.titulo}</p>
-        {#if final.recorde && final.nota > final.recorde.nota}<p>Novo recorde da música. O anterior era {virgula(final.recorde.nota)}, de {final.recorde.cantor}.</p>{/if}
-      </div>
-      <dl>{#each [["Afinação", final.afinacao], ["Presença", final.presenca], ["Ritmo", final.ritmo]] as const as [n, v] (n)}
-        <div><dt>{n}</dt><dd><span class="so-leitor">{Math.round(v)}</span><i style:--v="{v}%"></i></dd></div>{/each}</dl>
+      <p class="quem">{pedido?.cantor}</p>
+      <p class="fraco">{dados?.musica.titulo}</p>
+      <p class={["valor num", { revelada }]} aria-hidden="true">{virgula(mostrada)}</p>
+      <p class="so-leitor" role="status">{revelada ? `Nota ${virgula(final.nota)}` : ""}</p>
+      <h2>{revelada && final.posicao ? `${final.posicao}º lugar da noite` : "\u00a0"}</h2>
+      <p class="recorde">{#if revelada && final.recorde && final.nota > final.recorde.nota}Novo recorde da música. O anterior era {virgula(final.recorde.nota)}, de {final.recorde.cantor}.{/if}</p>
     </section>
-    {@render rodape()}
+    {#if revelada}{@render rodape()}{/if}
   {:else}
     <section class="saguao">
       <div class="convite">
@@ -459,15 +475,13 @@
   .chamada { font: 700 1.7em var(--titulo); }
   .rodape .corta:first-child { flex: 1; }
 
-  .final { display: grid; grid-template-columns: 3fr 2fr; gap: 6vw; align-items: center; padding: 5vh 5vw 22vh; height: 100%; }
+  .final { display: grid; align-content: center; justify-items: center; text-align: center; padding: 5vh 5vw 22vh; height: 100%; }
   .quem { font: 700 2em var(--titulo); }
-  .valor { font: 700 clamp(6rem, 17vw, 30rem)/0.95 var(--titulo); letter-spacing: -0.05em; color: var(--laranja); animation: cresce 0.35s var(--sai); }
-  .final h2 { font-size: 2.2em; margin: 0.2em 0; }
-  @keyframes cresce { from { opacity: 0; scale: 0.8; } }
-  dl { display: grid; gap: 1.4em; }
-  dl div { display: grid; gap: 0.4em; font-size: 1.2em; font-weight: 650; }
-  dd { margin: 0; }
-  dl i { display: block; height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--creme) var(--v), #fff0dc33 var(--v)); }
+  .valor { font: 700 clamp(6rem, min(24vw, 42vh), 40rem)/1 var(--titulo); letter-spacing: -0.05em; }
+  .revelada { color: var(--laranja); animation: bate 0.5s var(--sai); }
+  .final h2 { font-size: 2.2em; margin: 0.6em 0 0.2em; }
+  .recorde { min-height: 1.5em; }
+  @keyframes bate { 35% { scale: 1.1; } }
 
   .barra { align-self: end; justify-self: center; width: min(1200px, 94vw); margin-bottom: 2vh; transition: opacity 0.3s, translate 0.3s var(--sai); font-size: 1rem; }
   .barra:not(:has(.tempo)) { width: auto; justify-self: end; margin-right: 5vw; }
@@ -487,10 +501,11 @@
   .nivel i { display: block; height: 100%; background: var(--azul); }
   .caiu { position: absolute; top: 2vh; justify-self: center; background: #a3201a; padding: 8px 16px; border-radius: 99px; }
   @media (max-width: 800px) {
-    .saguao, .final { grid-template-columns: minmax(0, 1fr); align-content: center; overflow-y: auto; gap: 24px; }
+    .saguao { grid-template-columns: minmax(0, 1fr); align-content: center; overflow-y: auto; gap: 24px; }
     /* Sem espaço para a fila inteira: o rodapé já diz quem é a próxima pessoa. */
     .saguao { padding-bottom: 42vh; }
     .qr { width: min(28vh, 100%); }
+    .recorde { min-height: 3em; }
     .saguao .lista { display: none; }
     .rodape { flex-wrap: wrap; }
     .rodape .corta:first-child { flex: 1 0 100%; }
