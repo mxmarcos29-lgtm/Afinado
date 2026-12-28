@@ -26,7 +26,7 @@ def falso():
     class S(BaseHTTPRequestHandler):
         pedidos: list = []
         estados = ["waiting", "processing", "done"]
-        chave_certa, host_ruim, voz = "k", False, VOZ
+        chave_certa, host_ruim, voz, recusa = "k", False, VOZ, None
 
         def log_message(self, *a): ...
 
@@ -49,6 +49,10 @@ def falso():
             S.pedidos.append((self.path, campos))
             if campos.get("api_token") != S.chave_certa:
                 return self._json({"success": False, "data": {"message": "invalid token"}}, 401)
+            if S.recusa and self.path.endswith("create"):
+                return self._json(*S.recusa)
+            if campos.get("output_format") == "5":  # como na conta grátis de verdade
+                return self._json({"success": False, "errors": ["format not available"], "data": []}, 400)
             self._json({"success": True, "data": {"hash": "h1"}})
 
         def do_GET(self):
@@ -106,3 +110,18 @@ def test_problema_vira_falha_e_o_pc_assume(falso, estraga, tmp_path, monkeypatch
     monkeypatch.setattr(of, "separador", lambda: lambda som, p: (som * 0.5, som * 0.5))
     voz, _ = of.separar(SOM, lambda e, x: None)
     assert np.allclose(voz, SOM * 0.5)
+
+
+@pytest.mark.parametrize("resposta, dito", [
+    (({"success": False, "errors": ["format not available"], "data": []}, 400), "format not available"),
+    (({"success": False, "errors": {"audiofile": ["too long", "too big"]}}, 422), "too long; too big"),
+    (({"success": False, "errors": ["x"], "data": {"message": "limite do dia"}}, 200), "limite do dia"),
+    (({"success": False, "message": "manutenção"}, 403), "manutenção"),
+    (({"success": False, "data": "ocupado"}, 200), "ocupado"),
+    (({"success": False}, 400), "HTTP 400"),
+    (([], 200), "HTTP 200"),
+])
+def test_o_motivo_da_recusa_aparece(falso, resposta, dito):
+    falso.recusa = resposta
+    with pytest.raises(mvsep.Falha, match=dito):
+        cliente(falso)(SOM)

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-import random
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageDraw
 
 CREME, LARANJA, VERMELHO, AZUL, TINTA = (255, 240, 220), (255, 143, 43), (232, 56, 44), (31, 75, 255), (7, 8, 15)
@@ -37,22 +37,26 @@ def gravar_ico(f: Path) -> Path:
     return f
 
 
-def palco(w: int, h: int) -> Image.Image:
-    """O arco granulado da entrada do site, no canto do cartão."""
-    rng = random.Random(7)
-    im = Image.new("RGB", (w, h), TINTA)
-    px = im.load()
-    raio = h * 1.5
-    for y in range(h):
-        for x in range(max(0, int(w - raio * 1.35)), w):
-            d = (((w * 1.02 - x) / 1.25) ** 2 + (h * 1.35 - y) ** 2) ** 0.5 / raio + rng.gauss(0, 0.07)
-            if d < 0.42:
-                px[x, y] = LARANJA
-            elif d < 0.62:
-                px[x, y] = VERMELHO if rng.random() < (0.62 - d) / 0.12 else TINTA
-            elif d < 0.95:
-                px[x, y] = AZUL if rng.random() < (0.95 - d) / 0.22 else TINTA
-    return im
+def cores(n: int = 1024) -> np.ndarray:
+    """O degradê da casa em n passos. Mistura em OKLab, como o site, para o meio não ficar cinza."""
+    a = np.array([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]])
+    b = np.array([[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099], [0.0259040371, 0.7827717662, -0.8086757660]])
+    c = np.array([TINTA, AZUL, CREME, LARANJA, VERMELHO, TINTA]) / 255
+    lab = np.cbrt(np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4) @ a.T) @ b.T
+    p = np.linspace(0, 1, n)
+    lab = np.stack([np.interp(p, np.linspace(0, 1, 6), lab[:, k]) for k in range(3)], 1)
+    x = np.clip((lab @ np.linalg.inv(b).T) ** 3 @ np.linalg.inv(a).T, 0, 1)
+    return np.round(255 * np.where(x <= 0.0031308, 12.92 * x, 1.055 * x ** (1 / 2.4) - 0.055)).astype(np.uint8)
+
+
+def palco(w: int, h: int, cela: int = 1) -> Image.Image:
+    """O degradê granulado do site: o centro no canto de baixo e a parte escura do lado do texto."""
+    lw, lh = -(-w // cela), -(-h // cela)
+    y, x = np.mgrid[:lh, :lw]
+    t = 0.86 - np.hypot(x - 0.91 * lw, y - 0.97 * lh) / (1.07 * 0.9 * (lw * lh) ** 0.5)
+    t += (np.random.default_rng(7).random((lh, lw, 3)).sum(2) - 1.5) * 0.18  # o grão muda o lugar na lista, não a luz
+    im = Image.fromarray(cores()[np.clip(t * 1023, 0, 1023).astype(int)])
+    return im.resize((lw * cela, lh * cela), Image.NEAREST).crop((0, 0, w, h))
 
 
 def desenho(nome: str, cor: tuple, tam: int) -> Image.Image:

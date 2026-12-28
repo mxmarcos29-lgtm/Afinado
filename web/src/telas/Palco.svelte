@@ -10,7 +10,7 @@
   import SkipForward from "@lucide/svelte/icons/skip-forward";
   import { onDestroy } from "svelte";
   import { api, capa, dia, ler, tempo, tomTexto, virgula, type DadosPalco, type Pedido } from "../lib/api";
-  import { CARTAZ, NOITE, TINTA } from "../lib/cores";
+  import { DEGRADE, TINTA } from "../lib/cores";
   import { distancia, Juiz, RelogioDoCelular, type Exigencia, type Juizo, type Resultado } from "../lib/nota";
   import { recados, rota } from "../lib/rota.svelte";
   import { Som } from "../lib/som";
@@ -319,14 +319,15 @@
 <svelte:window onkeydown={tecla} onpointermove={() => { if (!visivel || Math.random() < 0.05) mexeu++; }} />
 
 <main class={["noite", { "sem-cursor": fase === "cantando" && !visivel }]}>
-  {#if dados && fase !== "nota"}
-    <div class="fundo">
-      {#if dados.video && aj.video}<video bind:this={videoEl} src="/midia/{dados.musica.id}/{dados.video}" muted playsinline preload="auto"></video>
-      {:else}<Grao forma="arco" paradas={[[0, TINTA], ...CARTAZ.slice(1)]} cx={0.62} cy={-0.35} raio={0.95} ruido={0.05} {ponto} />{/if}
-    </div>
+  {#if dados?.video && aj.video && fase !== "nota"}
+    <div class="fundo"><video bind:this={videoEl} src="/midia/{dados.musica.id}/{dados.video}" muted playsinline preload="auto"></video></div>
     <!-- O vídeo se desfaz em grão até a tinta, e a letra fica sempre sobre fundo liso. -->
     <div class="solo"><Grao paradas={[[0.44, null], [0.62, TINTA]]} ruido={0.07} {ponto} /></div>
-  {:else}<div class="horizonte"><Grao forma="arco" paradas={NOITE} cx={1.1} cy={1.35} raio={0.5} {ponto} /></div>{/if}
+  {:else if !aberto}<div class="horizonte"><Grao forma="arco" paradas={DEGRADE} tamanho={0.75} onda={0.04} {ponto} /></div>
+  {:else}
+    <!-- O brilho fica no canto, longe da fila, da melodia e da letra. -->
+    <div class="horizonte"><Grao forma="arco" paradas={DEGRADE} cx={1} cy={1.22} tamanho={0.4} onda={0.04} {ponto} /></div>
+  {/if}
 
   {#if !estado}
     <section class="abrir" role="status"><span class="so-leitor">Carregando</span><span class="osso" style:height="7vw" style:width="50vw"></span></section>
@@ -365,11 +366,11 @@
       <div class="lista">
         {#if espera.length}
           <h2>Próximas</h2>
-          <ol>{#each espera.slice(0, 6) as p (p.id)}
+          <ol>{#each espera.slice(0, 5) as p (p.id)}
             <li class={{ primeira: p.id === proximo?.id }}><span class="capa">{#if p.dados}<img src={capa(p.dados)} alt="" />{/if}</span>
               <span class="corta"><strong>{p.cantor}</strong><br /><span class="fraco">{p.dados?.titulo ?? p.titulo}{#if p.dados && !p.dados.tocavel}, preparando{/if}</span></span></li>
           {/each}</ol>
-          {#if espera.length > 6}<p class="fraco">e mais {espera.length - 6}</p>{/if}
+          {#if espera.length > 5}<p class="fraco">e mais {espera.length - 5}</p>{/if}
         {:else}<h2>A fila está vazia</h2><p class="fraco">{dia(estado?.evento?.data ?? null) && estado?.evento?.estado === "aberto" ? `A festa é ${dia(estado.evento.data)}.` : "Quem começa?"}</p>{/if}
       </div>
     </section>

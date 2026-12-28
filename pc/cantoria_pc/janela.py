@@ -255,7 +255,7 @@ class Janela:
         self.palco.pack(fill="x")
         from PIL import ImageTk
 
-        self.arte = ImageTk.PhotoImage(icone.palco(int(420 * self.esc), self.alto))
+        self.arte = ImageTk.PhotoImage(icone.palco(int(420 * self.esc), self.alto, max(1, round(self.esc))))
         self.i_arte = self.palco.create_image(0, 0, image=self.arte, anchor="ne")
         fam, px = "Segoe UI" if WINDOWS else "TkDefaultFont", lambda n: -int(n * self.esc)
         m = int(24 * self.esc)

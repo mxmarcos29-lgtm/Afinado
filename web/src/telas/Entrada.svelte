@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { MediaQuery } from "svelte/reactivity";
+  import { onMount } from "svelte";
   import { api, dia, ler, type Evento } from "../lib/api";
-  import { CARTAZ, TINTA } from "../lib/cores";
+  import { DEGRADE, TINTA } from "../lib/cores";
   import { rota } from "../lib/rota.svelte";
   import Grao from "../partes/Grao.svelte";
 
@@ -12,7 +12,12 @@
   let digitado = $state(codigo), nome = $state(admin ? "" : inicial), senha = $state("");
   let evento = $state.raw<Pick<Evento, "id" | "nome" | "data" | "estado"> | null>(null);
   let erro = $state(""), indo = $state(false);
-  const escuro = new MediaQuery("prefers-color-scheme: dark");
+  // A capa é sempre escura, para o texto ficar na parte escura do degradê. A barra do celular acompanha.
+  onMount(() => {
+    const m = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'), antes = [...m].map((x) => x.content);
+    m.forEach((x) => (x.content = TINTA));
+    return () => m.forEach((x, i) => (x.content = antes[i]!));
+  });
   const limpar = () => (erro = "");
 
   async function fazer(f: () => Promise<void>) {
@@ -43,9 +48,10 @@
 
 {#snippet aviso()}<p class="erro" id="erro" role="alert">{erro}</p>{/snippet}
 
-<div class="fundo">{#key escuro.current}<Grao forma="arco" paradas={escuro.current ? [[0, TINTA], ...CARTAZ.slice(1)] : CARTAZ} cx={1.25} cy={1.2} raio={0.72} />{/key}</div>
+<div class="noite">
+<div class="fundo"><Grao forma="arco" paradas={DEGRADE} onda={0.04} /></div>
 <main>
-  <p class="marca">{#if escuro.current}<img src="/marca.svg" alt="" width="31" height="24" />{:else}<img src="/icone.svg" alt="" width="32" height="32" />{/if} Cantoria</p>
+  <p class="marca"><img src="/marca.svg" alt="" width="31" height="24" /> Cantoria</p>
   {#if anfitriao}
     <form onsubmit={(e) => { e.preventDefault(); logar(); }}>
       <h1><label for="senha">Senha do anfitrião</label></h1>
@@ -75,11 +81,14 @@
     <button class="botao outra" onclick={() => rota.ir("/anfitriao")}>Entrar como anfitrião</button>
   {/if}
 </main>
+</div>
 
 <style>
   main { min-height: 100dvh; max-width: 440px; margin: 0 auto; padding: 32px var(--margem) calc(32px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 32px; position: relative; }
+  /* Com espaço sobrando, o texto fica à esquerda, na parte escura. */
+  @media (min-width: 800px) { main { margin-left: clamp(32px, 8vw, 160px); } }
   .marca { display: flex; align-items: center; gap: 8px; min-height: 32px; font: 650 1.125rem var(--titulo); }
-  .fundo { position: fixed; inset: 0; }
+  .fundo { position: fixed; inset: 0; background: var(--tinta); }
   h1 { font-size: clamp(2.5rem, 12vw, 3.5rem); margin-bottom: 8px; overflow-wrap: anywhere; }
   form, .ossos { display: grid; gap: 8px; }
   .ossos { gap: 24px; }

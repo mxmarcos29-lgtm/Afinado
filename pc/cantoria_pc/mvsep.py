@@ -18,7 +18,7 @@ import soundfile as sf
 
 log = logging.getLogger("cantoria-pc")
 BASE = "https://mvsep.com/api"
-FLAC16, FLAC24 = "2", "5"
+FLAC16 = "2"  # o de 24 bits é só para quem paga, e a música vira OGG depois: não faria diferença
 
 
 @dataclass(frozen=True)
@@ -38,6 +38,16 @@ MODELOS = {
 
 class Falha(Exception):
     pass
+
+
+def motivo(d: dict, senao: str) -> str:
+    """O que o MVSep explicou. Conforme a recusa, vem em data.message, em errors ou em message."""
+    dados, erros = d.get("data"), d.get("errors")
+    if isinstance(erros, dict):
+        erros = [x for v in erros.values() for x in (v if isinstance(v, list) else [v])]
+    ditos = [dados.get("message") if isinstance(dados, dict) else dados,
+             "; ".join(map(str, erros)) if isinstance(erros, list) else erros, d.get("message")]
+    return next((str(x) for x in ditos if x), senao)[:300]
 
 
 class MVSep:
@@ -67,6 +77,13 @@ class MVSep:
                 raise Falha(f"resposta inesperada (HTTP {r.status_code})") from None
             if r.status_code == 401:
                 raise Falha("a chave não foi aceita. Pegue a atual em mvsep.com/user-api e cole em Ajustes")
+            if not isinstance(d, dict):
+                raise Falha(f"resposta inesperada (HTTP {r.status_code})")
+            if not isinstance(d.get("data"), dict):
+                d = {**d, "errors": d.get("errors") or d.get("data"), "data": {}}
+            if r.status_code >= 400:
+                d["success"] = False
+                d["message"] = d.get("message") or f"o pedido foi recusado, sem explicação (HTTP {r.status_code})"
             return d
         raise Falha("o serviço está recusando pedidos agora")
 
@@ -99,10 +116,10 @@ class MVSep:
         sf.write(f, (som / pico).T, 44100, format="FLAC", subtype="PCM_16")
         # Nome neutro: o título da música não vai junto.
         d = self._json("POST", "separation/create", files={"audiofile": ("audio.flac", f.getvalue(), "audio/flac")}, data={
-            "api_token": self.chave, "sep_type": self.modelo.tipo, "output_format": FLAC24, "is_demo": "0", **self.modelo.opcoes})
+            "api_token": self.chave, "sep_type": self.modelo.tipo, "output_format": FLAC16, "is_demo": "0", **self.modelo.opcoes})
         dados = d.get("data") or {}
         if not d.get("success") or not dados.get("hash"):
-            raise Falha(str(dados.get("message") or "o pedido foi recusado")[:300])
+            raise Falha(motivo(d, "o pedido foi recusado, sem explicação"))
         hash_ = dados["hash"]
         t1 = time.monotonic()
         comecou, terminou = None, False
@@ -115,7 +132,7 @@ class MVSep:
                     break
                 if e in ("failed", "error", "not_found"):
                     terminou = True
-                    raise Falha(str(dados.get("message") or "a separação falhou lá")[:300])
+                    raise Falha(motivo(r, "a separação falhou lá"))
                 if e != "waiting" and comecou is None:
                     comecou = time.monotonic()
                 n = dados.get("current_order")

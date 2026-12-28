@@ -129,7 +129,7 @@ O [MVSep](https://mvsep.com) separa a voz nos computadores deles, com modelos me
 
 - **A música sai da sua casa.** A Cantoria manda sem o título, não publica e pede para apagar assim que recebe o resultado.
 - O MVSep [sofreu uma invasão em outubro de 2026](https://mvsep.com/security-incident), com cópia de contas, chaves e arquivos. Use uma senha exclusiva.
-- Conta grátis processa uma música por vez. Se o serviço falhar, o PC separa.
+- Conta grátis: uma música por vez, até 10 minutos cada e 50 por dia. Se o serviço falhar, o PC separa.
 
 Uma música de 4 minutos, com o que dá para saber hoje:
 

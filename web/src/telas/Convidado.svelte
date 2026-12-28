@@ -56,7 +56,7 @@
   let busca = $state("");
   let biblioteca = $state.raw<Musica[] | null>(null), videos = $state.raw<Video[]>([]);
   let buscando = $state(false), falhaBusca = $state(""), buscada = $state("");
-  let vez = 0;
+  let vez = 0, filtrada = $state(""); // o que a biblioteca mostrada já filtrou
 
   async function filtrar(q: string) {
     const v = ++vez;
@@ -64,6 +64,7 @@
       const r = await ler<{ musicas: Musica[] }>(`/musicas?busca=${encodeURIComponent(q)}`);
       if (v === vez) biblioteca = r.musicas;
     } catch { /* a reconexão tenta de novo */ }
+    if (v === vez) filtrada = q;
   }
   async function procurar() {
     const q = busca.trim();
@@ -165,7 +166,8 @@
           {/each}</ul>
         </section>
       {/if}
-      {#if busca.trim().length >= 3}
+      <!-- Entra depois da biblioteca filtrada, para não subir sob o dedo quando ela encolhe. -->
+      {#if busca.trim().length >= 3 && filtrada.length >= 3}
         <section>
           <h2>No YouTube</h2>
           {#if falhaBusca}<p>{falhaBusca} <button class="botao" onclick={() => procurar()}>Buscar de novo</button></p>
