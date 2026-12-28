@@ -1,4 +1,4 @@
-# No ZimaOS: copie a pasta para o NAS e rode "docker compose up -d --build" (veja o README).
+# Só para o terminal. Na tela do ZimaOS, use nas/cantoria.yml (veja o README).
 name: cantoria
 services:
   cantoria:

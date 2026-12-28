@@ -16,9 +16,9 @@ O PC é que chama o NAS: não precisa abrir porta nem ter endereço fixo. Com o 
 
 Tudo pela tela do ZimaOS, sem terminal.
 
-1. Abra [nas/cantoria.yml](https://raw.githubusercontent.com/mxmarcos29-lgtm/afinado/main/nas/cantoria.yml) e copie o texto inteiro.
+1. Abra [nas/cantoria.yml](https://raw.githubusercontent.com/mxmarcos29-lgtm/afinado/main/nas/cantoria.yml) e salve o arquivo no computador (`Ctrl+S`, tipo "Todos os arquivos").
 2. No painel do ZimaOS, toque em **+** e em **Install a customized app**.
-3. Toque em **Import**, no canto de cima, e na aba **Docker Compose**. Cole o texto, toque em **Submit** e em **Install**.
+3. Toque em **Import**, no canto de cima, e na aba **Docker Compose**. Escolha o arquivo `cantoria.yml` (ou cole o texto dele, se a sua versão deixar) e toque em **Install**. Não use o `docker-compose.yml` da pasta do projeto: ele é só para o terminal.
 4. Abra `http://IP-DO-NAS:8420` e crie a senha do anfitrião. Ela protege a administração na internet: use uma boa.
 5. Espere a preparação, que leva alguns minutos na primeira vez. A página abre sozinha quando terminar.
 
