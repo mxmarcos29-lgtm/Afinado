@@ -54,14 +54,17 @@ Para atualizar, troque os arquivos da pasta, sem apagar o `.env`, e repita o pas
 
 ## 2. Instalar no PC (Windows)
 
-1. Copie a pasta `pc` para o computador.
-2. Abra `instalar.bat`. Ele baixa um Python só para a Cantoria, sem mexer no do sistema.
-3. Abra `iniciar.bat` e informe o endereço do NAS e a chave, que estão no site em **Ajustes > Mostrar endereço e chave**.
-4. Na primeira música ele baixa os modelos (cerca de 1 GB).
+![A janela da Cantoria no PC](docs/pc.png)
 
-Usa placa NVIDIA, AMD ou Intel, por DirectML. Para abrir junto com o Windows, rode `abrir-com-o-windows.bat`.
+1. No PC, abra o site da Cantoria, entre em **Ajustes** e toque em **Baixar programa do Windows**.
+2. Extraia o ZIP e abra `Cantoria.bat`. Se o Windows avisar que protegeu o computador, toque em **Mais informações > Executar assim mesmo**.
+3. Espere a instalação. A janela abre sozinha, já conectada ao NAS, e baixa os modelos (cerca de 1 GB).
 
-No Linux: `./instalar.sh` ou, com placa NVIDIA, `./instalar.sh nvidia`.
+Ao fechar a janela, ela continua na bandeja, ao lado do relógio, e abre junto com o Windows. O ícone tem uma bolinha verde trabalhando, cinza em pausa e vermelha com problema. Para sair de vez, clique nele com o botão direito e escolha **Sair**.
+
+Quando o NAS se atualiza, o programa do PC se atualiza com ele. Fica tudo em `%LOCALAPPDATA%\Cantoria`: para remover, saia da Cantoria e apague essa pasta e os atalhos **Cantoria PC**.
+
+Usa placa NVIDIA, AMD ou Intel, por DirectML. No Linux, sem janela: `./instalar.sh` ou, com placa NVIDIA, `./instalar.sh nvidia`.
 
 ## 3. Abrir para fora de casa, sem VPN
 
@@ -121,7 +124,7 @@ Os passos 5 e 6 precisam do endereço `https` da parte 3.
 
 ## MVSep (opcional)
 
-O [MVSep](https://mvsep.com) separa a voz nos computadores deles, com modelos melhores que os do PC. Vem desligado. Para ligar, rode `usar-mvsep.bat` e digite a chave ali mesmo.
+O [MVSep](https://mvsep.com) separa a voz nos computadores deles, com modelos melhores que os do PC. Vem desligado. Para ligar, abra **Ajustes** na janela do PC, ligue **Usar o MVSep** e cole a chave.
 
 - **A música sai da sua casa.** A Cantoria manda sem o título, não publica e pede para apagar assim que recebe o resultado.
 - O MVSep [sofreu uma invasão em outubro de 2026](https://mvsep.com/security-incident), com cópia de contas, chaves e arquivos. Use uma senha exclusiva.
@@ -137,7 +140,7 @@ Uma música de 4 minutos, com o que dá para saber hoje:
 
 As duas réguas usam músicas diferentes. Só compare números da mesma régua: 9,6 com 12,2.
 
-Para comparar processador, placa de vídeo e MVSep no seu computador, rode `comparar.bat`. Ele baixa quatro músicas de referência (980 MB), mede tempo e qualidade e abre um relatório com os áudios.
+Para comparar processador, placa de vídeo e MVSep no seu computador, rode `comparar.bat`, em `%LOCALAPPDATA%\Cantoria`. Ele baixa quatro músicas de referência (980 MB), mede tempo e qualidade e abre um relatório com os áudios.
 
 ## Problemas comuns
 
@@ -148,7 +151,7 @@ Para comparar processador, placa de vídeo e MVSep no seu computador, rode `comp
 | A nota sobe sem ninguém cantar | No palco, abra o microfone e ligue **Cancelar a música que entra no microfone**. |
 | A letra está adiantada ou atrasada | **Músicas** > a música > **Atrasar a letra**. |
 | O NAS não abre | Nas configurações do app no ZimaOS, abra **Terminal and Logs** e leia o final. |
-| O PC aparece desligado | Abra `iniciar.bat` e veja a mensagem na janela. |
+| O PC aparece desligado | Abra o atalho **Cantoria PC** e veja a mensagem na tela inicial. Em **Registro** dá para copiar os detalhes. |
 
 As músicas são para uso em casa, com os seus convidados. Baixar vídeos contraria os termos do YouTube, e apresentação pública pode exigir licença do ECAD.
 
@@ -167,5 +170,7 @@ cd web && pnpm check && pnpm test
 ```
 
 `web/dist` vai junto no repositório, porque o NAS baixa o site pronto. Rode `pnpm build` antes de enviar uma mudança na interface.
+
+Os testes da janela usam um NAS de mentira e não precisam de tela.
 
 `servidor/tests/ensaio.sh` sobe tudo com YouTube e letras de mentira. Com ele no ar, os roteiros em `web/ensaio` usam a Cantoria num navegador de verdade: `telas` passeia pelas telas, `nota` e `celular` conferem a nota, `atrito` testa toque duplo, internet caindo, microfone negado e páginas recarregadas, e `regras` confere contraste, alvos de toque e saltos em todas as telas, no celular e no computador, nos temas claro e escuro.

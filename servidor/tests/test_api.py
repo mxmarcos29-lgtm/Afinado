@@ -200,3 +200,24 @@ def test_video_ruim_explica_o_motivo(app, adm, evento):
     assert "não está disponível" in m["erro"]
 
 
+def test_programa_do_pc_ja_vem_ligado(app, adm):
+    import hashlib
+    import io
+    import zipfile
+
+    from fastapi.testclient import TestClient
+
+    anonimo = TestClient(app)
+    assert anonimo.get("/api/sistema/cantoria-pc.zip").status_code == 401
+    r = adm.get("/api/sistema/cantoria-pc.zip", headers={"host": "192.168.0.10:8420"})
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    assert json.loads(z.read("Cantoria/config.json")) == {"servidor": "http://192.168.0.10:8420", "chave": "chave-do-pc-de-teste"}
+    assert z.read("Cantoria/Cantoria.bat").count(b"\r\n") == z.read("Cantoria/Cantoria.bat").count(b"\n") > 20
+
+    assert anonimo.post("/api/pc/ola", json={"nome": "PC"}).status_code == 401
+    assert anonimo.get("/api/pc/programa.zip").status_code == 401
+    lista = anonimo.post("/api/pc/ola", json={"nome": "PC", "gpu": "placa"}, headers=PC).json()
+    z = zipfile.ZipFile(io.BytesIO(anonimo.get("/api/pc/programa.zip", headers=PC).content))
+    assert {n: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist()} == lista
+    assert "config.json" not in lista
+    assert adm.get("/api/sistema").json()["pcs"][0]["ligado"]

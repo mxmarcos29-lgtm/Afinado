@@ -21,7 +21,7 @@ import soundfile as sf
 import soxr
 
 from . import mvsep
-from .__main__ import CASA
+from .motor import CASA
 from .processar import Oficina, placas
 
 log = logging.getLogger("cantoria-pc")
@@ -175,7 +175,7 @@ def principal() -> None:
     if "mvsep" in v.so:
         c = json.loads(v.config.read_text(encoding="utf8")).get("mvsep") if v.config.is_file() else None
         if not c:
-            log.info("MVSep desligado: pulando. Para incluir, rode usar-mvsep.bat antes.")
+            log.info("MVSep desligado: pulando. Para incluir, ligue em Ajustes, na janela da Cantoria.")
         else:
             for m in v.mvsep_modelos or [c.get("modelo", "sub")]:
                 x = mvsep.MVSep(c["chave"], m)

@@ -41,12 +41,17 @@ def _sha(f: Path) -> str:
         return hashlib.file_digest(x, "sha256").hexdigest()
 
 
-def garantir(raiz: Path, nome: str, avisar: Callable[[str], None] = print) -> Path:
+def pronto(raiz: Path, nome: str) -> bool:
+    pasta = raiz / nome.removesuffix(".onnx")
+    return (pasta / ".pronto").is_file() and all((pasta / a).is_file() for a in MODELOS[nome].confere)
+
+
+def garantir(raiz: Path, nome: str, avisar: Callable[[str], None] = print,
+             andar: Callable[[float], None] = lambda _x: None) -> Path:
     """Pasta (ou arquivo, para os de separação) do modelo, baixando se faltar."""
     m, pasta = MODELOS[nome], raiz / nome.removesuffix(".onnx")
-    pronto = pasta / ".pronto"
     fim = pasta / nome if nome.endswith(".onnx") else pasta
-    if pronto.is_file() and all((pasta / a).is_file() for a in m.confere):
+    if pronto(raiz, nome):
         return fim
     avisar(f"Baixando o modelo {nome} ({m.mb} MB)...")
     shutil.rmtree(pasta, ignore_errors=True)
@@ -54,7 +59,11 @@ def garantir(raiz: Path, nome: str, avisar: Callable[[str], None] = print) -> Pa
     tmp = pasta / "baixando"
     pedido = urllib.request.Request(m.url, headers={"User-Agent": "Cantoria"})
     with urllib.request.urlopen(pedido, timeout=60) as r, tmp.open("wb") as f:
-        shutil.copyfileobj(r, f, 1 << 20)
+        total, veio = int(r.headers.get("content-length") or m.mb * 1e6), 0
+        while pedaco := r.read(1 << 18):
+            f.write(pedaco)
+            veio += len(pedaco)
+            andar(min(1.0, veio / total))
     if m.url.endswith(".tar.bz2"):
         with tarfile.open(tmp) as t:
             for membro in t:  # só os arquivos esperados, sem confiar nos caminhos do pacote
@@ -69,5 +78,5 @@ def garantir(raiz: Path, nome: str, avisar: Callable[[str], None] = print) -> Pa
         if not (pasta / a).is_file() or _sha(pasta / a) != h:
             shutil.rmtree(pasta, ignore_errors=True)
             raise RuntimeError(f"O modelo {nome} veio corrompido ou mudou na origem ({a}).")
-    pronto.touch()
+    (pasta / ".pronto").touch()
     return fim

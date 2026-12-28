@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from starlette.background import BackgroundTask
 from starlette.websockets import WebSocketDisconnect
 
-from . import VERSAO, config, fila, letras, youtube
+from . import VERSAO, config, fila, letras, programa_pc, youtube
 from .banco import Banco
 from .preparo import Preparo, ffmpeg, ler
 from .seguranca import DIAS_90, Freio, confere, embaralhar, marca, novo_codigo
@@ -654,6 +654,15 @@ def criar_app() -> FastAPI:
             b.ajustar(k, x.rstrip("/") if isinstance(x, str) else x)
         return {"ok": True}
 
+    @app.get("/api/sistema/cantoria-pc.zip")
+    def baixar_programa(req: Request, q: Admin):
+        """O programa do Windows já com o endereço por onde o anfitrião abriu o site e com a chave."""
+        if not programa_pc.arquivos():
+            raise erro(404, "O programa do PC não veio nesta instalação.")
+        base = f"{'https' if req.headers.get('x-forwarded-proto') == 'https' else 'http'}://{req.headers.get('host')}"
+        return Response(programa_pc.pacote({"servidor": base, "chave": b.ajuste("chave_pc")}), media_type="application/zip",
+                        headers={"Content-Disposition": 'attachment; filename="Cantoria PC.zip"', "Cache-Control": "no-store"})
+
     @app.get("/api/endereco")
     def endereco(q: Eu):
         return {"endereco": b.ajuste("endereco", "")}
@@ -679,6 +688,22 @@ def criar_app() -> FastAPI:
         if not t:
             raise erro(410, "A tarefa foi cancelada ou passou para outro PC.")
         return t
+
+    class Ola(BaseModel):
+        nome: Nome
+        gpu: Texto = ""
+        versao: Texto = ""
+
+    @app.post("/api/pc/ola", dependencies=PC)
+    def ola(v: Ola):
+        """Confere a chave, avisa que o PC está ligado e diz qual programa ele deveria ter."""
+        if v.gpu:
+            pcs[v.nome] = {"gpu": v.gpu, "versao": v.versao, "visto": time.time()}
+        return programa_pc.lista()
+
+    @app.get("/api/pc/programa.zip", dependencies=PC)
+    def programa():
+        return Response(programa_pc.pacote(), media_type="application/zip")
 
     @app.post("/api/pc/tarefa", dependencies=PC)
     def pegar(v: Oferta):

@@ -12,6 +12,7 @@ WORKDIR /app
 COPY servidor/requirements.txt servidor/
 RUN pip install --no-cache-dir -r servidor/requirements.txt
 COPY servidor/cantoria servidor/cantoria
+COPY pc pc
 COPY --from=web /web/dist web/dist
 ENV CANTORIA_DADOS=/data PYTHONUNBUFFERED=1 HOME=/data
 WORKDIR /app/servidor

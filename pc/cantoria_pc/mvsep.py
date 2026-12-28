@@ -66,7 +66,7 @@ class MVSep:
             except ValueError:
                 raise Falha(f"resposta inesperada (HTTP {r.status_code})") from None
             if r.status_code == 401:
-                raise Falha("a chave não foi aceita. Pegue a atual em mvsep.com/user-api e rode usar-mvsep.bat")
+                raise Falha("a chave não foi aceita. Pegue a atual em mvsep.com/user-api e cole em Ajustes")
             return d
         raise Falha("o serviço está recusando pedidos agora")
 

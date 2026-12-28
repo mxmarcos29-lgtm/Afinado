@@ -3,6 +3,10 @@
 **/__pycache__
 **/tests
 .git
-pc
+pc/modelos
+pc/.venv
+pc/python
+pc/uv
+pc/config.json
 docs
 dados

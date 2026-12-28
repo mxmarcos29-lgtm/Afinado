@@ -6,6 +6,7 @@ from pathlib import Path
 DADOS = Path(os.environ.get("CANTORIA_DADOS", "dados")).resolve()
 MUSICAS = DADOS / "musicas"
 WEB = Path(os.environ.get("CANTORIA_WEB", Path(__file__).parents[2] / "web" / "dist"))
+PC = Path(os.environ.get("CANTORIA_PROGRAMA_PC", Path(__file__).parents[2] / "pc"))
 SENHA = os.environ.get("CANTORIA_SENHA", "").strip()
 CHAVE_PC = os.environ.get("CANTORIA_CHAVE_PC", "").strip()
 LRCLIB = os.environ.get("CANTORIA_LRCLIB", "https://lrclib.net")

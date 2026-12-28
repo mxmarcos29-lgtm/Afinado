@@ -1,8 +1,10 @@
 @echo off
 chcp 65001 >nul
-cd /d "%~dp0"
+cd /d "%LOCALAPPDATA%\Cantoria" 2>nul
 if not exist .venv\Scripts\python.exe (
-  call instalar.bat || exit /b 1
+  echo Instale a Cantoria antes: abra o Cantoria.bat.
+  pause
+  exit /b 1
 )
 set PYTHONUTF8=1
 title Cantoria - comparar separacao

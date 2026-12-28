@@ -16,6 +16,7 @@
   import { fade } from "svelte/transition";
   import { api, dia, ler, tempo, virgula, type Pedido } from "../lib/api";
   import { andando, saindo } from "../lib/mover";
+  import { copiarTexto } from "../lib/copiar";
   import { recados, rota } from "../lib/rota.svelte";
   import { Vivo } from "../lib/vivo.svelte";
   import Confirmar from "../partes/Confirmar.svelte";
@@ -55,17 +56,7 @@
     pessoas = await ler(`/eventos/${id}/convidados`);
   });
   async function copiar() {
-    try { await navigator.clipboard.writeText(link); }
-    catch {
-      // Em http, dentro de casa, o navegador só deixa copiar do jeito antigo.
-      const t = document.createElement("textarea");
-      t.value = link;
-      document.body.append(t);
-      t.select();
-      const deu = document.execCommand("copy");
-      t.remove();
-      if (!deu) { recados.dizer(`O navegador não deixou copiar. O link é ${link}`, true); return; }
-    }
+    if (!(await copiarTexto(link))) return recados.dizer(`O navegador não deixou copiar. O link é ${link}`, true);
     copiado = true;
     setTimeout(() => (copiado = false), 2000);
   }
