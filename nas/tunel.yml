@@ -1,0 +1,12 @@
+name: cantoria-tunel
+services:
+  tunel:
+    image: cloudflare/cloudflared:latest
+    container_name: cantoria-tunel
+    restart: unless-stopped
+    network_mode: host
+    command: tunnel --no-autoupdate --url http://127.0.0.1:8420
+x-casaos:
+  main: tunel
+  title:
+    en_us: Túnel da Cantoria

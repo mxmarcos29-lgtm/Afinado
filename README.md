@@ -14,7 +14,20 @@ O PC é que chama o NAS: não precisa abrir porta nem ter endereço fixo. Com o 
 
 ## 1. Instalar no NAS
 
-1. No GitHub, abra **Code > Download ZIP** e extraia. No app de arquivos do ZimaOS, copie a pasta para `/DATA` com o nome `cantoria`.
+Tudo pela tela do ZimaOS, sem terminal.
+
+1. Abra [nas/cantoria.yml](https://raw.githubusercontent.com/mxmarcos29-lgtm/afinado/main/nas/cantoria.yml) e copie o texto inteiro.
+2. No painel do ZimaOS, toque em **+** e em **Install a customized app**.
+3. Toque em **Import**, no canto de cima, e na aba **Docker Compose**. Cole o texto, toque em **Submit** e em **Install**.
+4. Abra `http://IP-DO-NAS:8420` e crie a senha do anfitrião. Ela protege a administração na internet: use uma boa.
+5. Espere a preparação, que leva alguns minutos na primeira vez. A página abre sozinha quando terminar.
+
+Para atualizar, reinicie o app. As músicas ficam em `AppData/cantoria`, dentro de **ZimaOS-HD**.
+
+<details>
+<summary>Instalar pelo terminal</summary>
+
+1. No GitHub, abra **Code > Download ZIP** e extraia. No app de arquivos do ZimaOS, copie a pasta para **ZimaOS-HD** com o nome `cantoria`. No terminal, esse lugar se chama `/DATA`.
 2. No ZimaOS, abra **Settings > Developer Mode** e ligue o terminal (**Web-based Terminal** ou **SSH Access**).
 3. No terminal, entre na pasta:
 
@@ -34,9 +47,10 @@ O PC é que chama o NAS: não precisa abrir porta nem ter endereço fixo. Com o 
    docker compose up -d --build
    ```
 
-6. Abra `http://IP-DO-NAS:8420` e toque em **Entrar como anfitrião**.
 
 Para atualizar, troque os arquivos da pasta, sem apagar o `.env`, e repita o passo 5. As músicas ficam em `/DATA/AppData/cantoria`.
+
+</details>
 
 ## 2. Instalar no PC (Windows)
 
@@ -51,23 +65,27 @@ No Linux: `./instalar.sh` ou, com placa NVIDIA, `./instalar.sh nvidia`.
 
 ## 3. Abrir para fora de casa, sem VPN
 
-Usa o Cloudflare Tunnel, que é grátis. Não abre portas no roteador e já vem com `https`. Precisa de um domínio seu na Cloudflare.
+Usa o Cloudflare Tunnel, que é grátis. Não abre portas no roteador e já vem com `https`, sem o qual o microfone não funciona.
 
-1. No painel da Cloudflare, abra **Networking > Tunnels** e crie um túnel. No Zero Trust, o caminho é **Networks > Connectors**.
-2. Copie a chave do túnel (o texto longo depois de `--token`) e guarde no `.env`:
+**Para testar, sem domínio nem conta**
 
-   ```bash
-   echo 'TUNNEL_TOKEN=cole-a-chave-aqui' >> .env
+1. Instale do mesmo jeito o texto de [nas/tunel.yml](https://raw.githubusercontent.com/mxmarcos29-lgtm/afinado/main/nas/tunel.yml).
+2. Nas configurações desse app, abra **Terminal and Logs** e procure o endereço `https://...trycloudflare.com`.
+3. No site, em **Ajustes**, escreva esse endereço em **Endereço público**. Ele muda quando o app reinicia.
+
+**Para usar sempre, com um domínio seu na Cloudflare**
+
+1. No painel da Cloudflare, abra **Networking > Tunnels**, crie um túnel e copie a chave (o texto longo depois de `--token`). No Zero Trust, o caminho é **Networks > Connectors**.
+2. No texto de `nas/tunel.yml`, troque a linha `command` por esta, com a sua chave, e instale:
+
+   ```yaml
+   command: tunnel --no-autoupdate run --token COLE-A-CHAVE-AQUI
    ```
 
-3. No túnel, adicione uma rota do tipo **Published application**: escolha o endereço (`karaoke.seudominio.com`) e, em **Service URL**, escreva `http://cantoria:8420`.
-4. No NAS:
+3. No túnel, adicione uma rota **Published application**: escolha o endereço (`karaoke.seudominio.com`) e, em **Service URL**, escreva `http://localhost:8420`.
+4. No site, em **Ajustes**, escreva o endereço público. Os convites e o QR code passam a usá-lo.
 
-   ```bash
-   docker compose --profile fora up -d
-   ```
-
-5. No site, em **Ajustes**, escreva o endereço público. Os convites e o QR code passam a usá-lo.
+Quem instalou pelo terminal também pode usar `docker compose --profile fora up -d`, com `TUNNEL_TOKEN` no `.env` e `http://cantoria:8420` em **Service URL**.
 
 De fora, cada pessoa só enxerga o evento do convite dela e não consegue baixar as músicas. A administração pede a senha.
 
@@ -82,11 +100,7 @@ Um passo de cada vez: se um falhar, resolva antes de seguir.
 5. **Convidado:** abra o QR code no celular, com os dados móveis e fora do Wi-Fi, e peça uma música.
 6. **Nota:** cante com o microfone na TV e depois com **Usar celular como microfone**. Fique calado numa música: a nota tem que ficar perto de zero.
 
-Os passos 5 e 6 precisam do endereço `https`. Para testar antes de ter um domínio, use um endereço provisório, que muda a cada vez e some ao apertar `Ctrl+C`. Escreva em **Ajustes** o endereço `https://...trycloudflare.com` que aparecer:
-
-```bash
-docker run --rm --network cantoria_default cloudflare/cloudflared:latest tunnel --url http://cantoria:8420
-```
+Os passos 5 e 6 precisam do endereço `https` da parte 3.
 
 ## Antes da festa
 
@@ -133,7 +147,7 @@ Para comparar processador, placa de vídeo e MVSep no seu computador, rode `comp
 | O microfone não aparece, na TV ou no celular | Abra pelo endereço `https://`. No celular, toque no cadeado ao lado do endereço e libere o microfone. |
 | A nota sobe sem ninguém cantar | No palco, abra o microfone e ligue **Cancelar a música que entra no microfone**. |
 | A letra está adiantada ou atrasada | **Músicas** > a música > **Atrasar a letra**. |
-| O NAS não abre | No terminal, dentro da pasta: `docker compose logs --tail 50 cantoria`. |
+| O NAS não abre | Nas configurações do app no ZimaOS, abra **Terminal and Logs** e leia o final. |
 | O PC aparece desligado | Abra `iniciar.bat` e veja a mensagem na janela. |
 
 As músicas são para uso em casa, com os seus convidados. Baixar vídeos contraria os termos do YouTube, e apresentação pública pode exigir licença do ECAD.
@@ -151,5 +165,7 @@ cd servidor && pytest            # servidor
 cd pc && pytest                  # programa do PC
 cd web && pnpm check && pnpm test
 ```
+
+`web/dist` vai junto no repositório, porque o NAS baixa o site pronto. Rode `pnpm build` antes de enviar uma mudança na interface.
 
 `servidor/tests/ensaio.sh` sobe tudo com YouTube e letras de mentira. Com ele no ar, os roteiros em `web/ensaio` usam a Cantoria num navegador de verdade: `telas` passeia pelas telas, `nota` e `celular` conferem a nota, `atrito` testa toque duplo, internet caindo, microfone negado e páginas recarregadas, e `regras` confere contraste, alvos de toque e saltos em todas as telas, no celular e no computador, nos temas claro e escuro.

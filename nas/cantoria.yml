@@ -1,0 +1,29 @@
+name: cantoria
+services:
+  cantoria:
+    image: python:3.13-slim
+    container_name: cantoria
+    init: true
+    restart: unless-stopped
+    environment:
+      TZ: America/Sao_Paulo
+    ports:
+      - target: 8420
+        published: "8420"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: /DATA/AppData/cantoria
+        target: /data
+    command:
+      - sh
+      - -c
+      - python -c "import urllib.request as u; u.urlretrieve('https://raw.githubusercontent.com/mxmarcos29-lgtm/afinado/main/nas/ligar.py', '/data/ligar.py')"; exec python /data/ligar.py
+x-casaos:
+  main: cantoria
+  index: /
+  port_map: "8420"
+  scheme: http
+  icon: https://raw.githubusercontent.com/mxmarcos29-lgtm/afinado/main/web/public/icone.svg
+  title:
+    en_us: Cantoria
