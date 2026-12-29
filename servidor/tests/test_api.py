@@ -182,16 +182,18 @@ def test_tempo_real_e_controle(app, adm, evento, convidado):
 
     assert notas() == []  # o palco ainda faz suspense: o celular não conta antes
     adm.post(f"/api/eventos/{ev}/palco", json={"acao": "terminou", "pedido": p})
-    assert notas() == [91.2]
+    assert notas() == [91]
     # palco recarregado no meio do suspense: quem já tem nota não canta de novo
     adm.post(f"/api/eventos/{ev}/palco", json={"acao": "chamar", "pedido": p})
     adm.post(f"/api/eventos/{ev}/palco", json={"acao": "devolver", "pedido": p})
-    assert notas() == [91.2] and nomes(adm, ev) == []
+    assert notas() == [91] and nomes(adm, ev) == []
+    app.state.banco.fazer("UPDATE notas SET nota=91.2")  # dada por uma versão antiga, com vírgula
+    assert notas() == [91]
     # o pedido apagado não leva a nota junto, nem com outra pessoa cantando
     outro = pedir(bia, ev, musica=m).json()["id"]
     adm.post(f"/api/eventos/{ev}/palco", json={"acao": "chamar", "pedido": outro})
     app.state.banco.fazer("DELETE FROM pedidos WHERE id=?", p)
-    assert notas() == [91.2]
+    assert notas() == [91]
 
 
 def test_celular_manda_so_a_altura_e_so_na_vez(app, adm, evento, convidado):

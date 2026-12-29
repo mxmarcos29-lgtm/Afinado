@@ -9,9 +9,9 @@
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import SkipForward from "@lucide/svelte/icons/skip-forward";
   import { onDestroy } from "svelte";
-  import { api, capa, dia, ler, tempo, tomTexto, virgula, type DadosPalco, type Pedido } from "../lib/api";
+  import { api, capa, dia, ler, tempo, tomTexto, type DadosPalco, type Pedido } from "../lib/api";
   import { FAIXAS, TINTA, type Parada } from "../lib/cores";
-  import { distancia, Juiz, RelogioDoCelular, type Exigencia, type Juizo, type Resultado } from "../lib/nota";
+  import { distancia, Juiz, premiar, RelogioDoCelular, type Exigencia, type Juizo, type Resultado } from "../lib/nota";
   import { recados, rota } from "../lib/rota.svelte";
   import { Som } from "../lib/som";
   import { suspense, type Suspense } from "../lib/suspense";
@@ -46,7 +46,7 @@
   let fase = $state<Fase>("espera");
   let pedido = $state.raw<Pedido | null>(null), dados = $state.raw<DadosPalco | null>(null);
   let juiz: Juiz | null = null;
-  let tocando = $state(false), agora = $state(0), tom = $state(0), parcial = $state<number | null>(null);
+  let tocando = $state(false), agora = $state(0), tom = $state(0);
   let juizo = $state.raw<{ texto: Juizo; n: number } | null>(null);
   let final = $state.raw<(Resultado & { posicao: number; recorde: { cantor: string; nota: number } | null }) | null>(null);
   // A nota sobe e desce antes de parar. Só depois aparecem a colocação e a próxima pessoa.
@@ -55,6 +55,7 @@
   let revelar = () => {};
   let contador = $state(0);
   let letraEl = $state<Letra>(), melodiaEl = $state<Melodia>(), videoEl = $state<HTMLVideoElement>();
+  let sobe = $state(0); // verso de duas linhas: a tinta sobe junto
   let mexeu = $state(0), visivel = $state(true);
   let endereco = $state("");
   ler<{ endereco: string }>("/endereco").then((r) => (endereco = r.endereco || location.origin)).catch(() => (endereco = location.origin));
@@ -142,7 +143,6 @@
       juiz = new Juiz(dados.notas, dados.letra?.linhas ?? [], aj.exigencia, peloCelular ? 0.5 : 0.3);
       celularOuvido = false;
       doCelular = [];
-      parcial = null;
       juizo = null;
       agora = 0;
       fase = "cantando";
@@ -187,14 +187,15 @@
     if (fase !== "cantando" || !pedido) return;
     som!.parar();
     tocando = false;
-    const p = pedido, r = juiz?.resultado();
-    if (r && temNota && r.presenca > 5) {
+    const p = pedido, cantou = juiz?.resultado();
+    if (cantou && temNota && cantou.presenca > 5) {
+      const r = { ...cantou, nota: premiar(cantou.nota) };
       final = { ...r, posicao: 0, recorde: null };
       const acabou = fazerSuspense(r.nota);
       fase = "nota";
       await recados.tentar(async () => {
         const x = await api<{ posicao: number; recorde_anterior: { cantor: string; nota: number } | null }>("POST", `/eventos/${evento}/notas`,
-          { pedido: p.id, nota: r.nota, detalhes: { afinacao: r.afinacao, presenca: r.presenca, ritmo: r.ritmo, atraso: juiz?.atraso } });
+          { pedido: p.id, nota: r.nota, detalhes: { afinacao: r.afinacao, presenca: r.presenca, ritmo: r.ritmo, cantada: cantou.nota, atraso: juiz?.atraso } });
         final = { ...r, posicao: x.posicao, recorde: x.recorde_anterior };
       });
       await acabou;
@@ -238,7 +239,6 @@
     await som!.ir(t);
     juiz?.voltar(t);
     melodiaEl?.limpar();
-    if (t < 1) parcial = null;
   }
   const contar = () => vivo.contar(fase === "cantando"
     ? { mic: peloCelular ? "celular" : "palco", pedido: pedido?.id ?? null, tempo: agora, duracao: som?.duracao ?? 0, tocando, voz: aj.voz, instrumental: aj.instrumental, tom } : { mic: peloCelular ? "celular" : "palco", pedido: null, tocando: false });
@@ -280,7 +280,7 @@
       melodiaEl?.passo(tm, tm - juiz.atraso - (peloCelular ? 0.25 : 0));
       // Pelo celular o fim do verso ainda está a caminho: espera um pouco antes de julgar.
       const v = tocando && temNota ? juiz.verso(tm - (peloCelular ? 0.4 : 0)) : null;
-      if (v) { juizo = { texto: v.juizo, n: (juizo?.n ?? 0) + 1 }; parcial = juiz.resultado().nota; }
+      if (v) { juizo = { texto: v.juizo, n: (juizo?.n ?? 0) + 1 }; }
     }
     if (videoEl && videoEl.readyState > 1) {
       const d = videoEl.currentTime - t;
@@ -323,7 +323,7 @@
   {#if dados?.video && aj.video && fase !== "nota"}
     <div class="fundo"><video bind:this={videoEl} src="/midia/{dados.musica.id}/{dados.video}" muted playsinline preload="auto"></video></div>
     <!-- O vídeo se desfaz em pontos até a tinta, e a letra fica sempre sobre fundo liso. -->
-    <div class="solo"><Pontos paradas={[[0.44, null], [0.62, TINTA]]} /></div>
+    <div class="solo" style:translate="0 {-sobe}px"><Pontos forma="faixa" paradas={[[0, null], [1, TINTA]]} cy={0.485} tamanho={0.14} onda={0.022} /></div>
   {/if}
   <!-- A fita acompanha o palco: com o vídeo, com a fila e com a nota. Fica abaixo do texto e nunca atrás dele. -->
   <div class="horizonte">{#if aberto}<Pontos forma="faixa" paradas={FITA} cy={fase === "cantando" ? 0.85 : 0.765} tamanho={0.4} onda={fase === "cantando" ? 0.03 : 0.01} />
@@ -341,19 +341,19 @@
   {:else if fase === "cantando" && dados}
     <header>
       <div class="corta"><h2 class="corta">{dados.musica.titulo}</h2><p class="corta">{dados.musica.artista}</p></div>
-      <div class="cantor"><p class="corta">{pedido?.cantor}</p>{#if temNota}<b class="num">{parcial === null ? "–" : virgula(parcial)}</b>{/if}</div>
+      <div class="cantor"><p class="corta">{pedido?.cantor}</p></div>
     </header>
     <div class="melodia">{#if dados.notas.length}<Melodia bind:this={melodiaEl} notas={dados.notas} />{/if}
       {#if juizo}{#key juizo.n}<p class="juizo {juizo.texto === 'Perfeito' ? 'p' : ''}">{juizo.texto}</p>{/key}{/if}</div>
-    <div class="versos">{#if dados.letra}<Letra bind:this={letraEl} letra={dados.letra} />{:else}<p class="fraco semletra">Esta música está sem letra.</p>{/if}</div>
+    <div class="versos">{#if dados.letra}<Letra bind:this={letraEl} bind:sobe letra={dados.letra} />{:else}<p class="fraco semletra">Esta música está sem letra.</p>{/if}</div>
   {:else if fase === "nota" && final}
     <section class="final">
       <p class="quem">{pedido?.cantor}</p>
       <p class="fraco">{dados?.musica.titulo}</p>
-      <p class={["valor num", { revelada }]} aria-hidden="true">{virgula(mostrada)}</p>
-      <p class="so-leitor" role="status">{revelada ? `Nota ${virgula(final.nota)}` : ""}</p>
+      <p class={["valor num", { revelada }]} aria-hidden="true">{Math.round(mostrada)}</p>
+      <p class="so-leitor" role="status">{revelada ? `Nota ${final.nota}` : ""}</p>
       <h2>{revelada && final.posicao ? `${final.posicao}º lugar da noite` : "\u00a0"}</h2>
-      <p class="recorde">{#if revelada && final.recorde && final.nota > final.recorde.nota}Novo recorde da música. O anterior era {virgula(final.recorde.nota)}, de {final.recorde.cantor}.{/if}</p>
+      <p class="recorde">{#if revelada && final.recorde && final.nota > final.recorde.nota}Novo recorde da música. O anterior era {final.recorde.nota}, de {final.recorde.cantor}.{/if}</p>
     </section>
     {#if revelada}{@render rodape()}{/if}
   {:else}
@@ -436,8 +436,10 @@
   .sem-cursor { cursor: none; }
   main > :global(*) { grid-area: 1 / 1; }
   .fundo { position: absolute; inset: 0; animation: surge 0.8s; }
-  .fundo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#07080fcc, #07080f80 26%, #07080f73); }
+  .fundo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#07080fcc, #07080f80 26%, #07080f73 46%, #07080fa6 62%); }
   .solo, .horizonte { position: absolute; inset: 0; }
+  .solo { transition: translate 0.5s var(--sai); }
+  .solo::after { content: ""; position: absolute; inset: 99.5% 0 auto; height: 50%; background: var(--fundo); }
   .fundo video { width: 100%; height: 100%; object-fit: cover; display: block; }
   @keyframes surge { from { opacity: 0; } }
   section, header, .melodia, .versos, .rodape, .barra { position: relative; }
@@ -450,12 +452,11 @@
   header { align-self: start; display: flex; justify-content: space-between; gap: 5vw; padding: 3.5vh 5vw; text-shadow: 0 1px 8px #07080faa; }
   header h2 { font-size: 1.7em; padding-bottom: 0.1em; }
   .cantor { text-align: right; flex: none; max-width: 40%; font-weight: 650; }
-  .cantor b { display: block; font: 700 2.9em/1 var(--titulo); }
   .melodia { align-self: start; margin-top: 17vh; height: 31vh; padding: 0 2vw; }
   .juizo { position: absolute; left: 28%; top: 100%; translate: -50% 0; font: 700 2em var(--titulo); color: var(--creme); animation: juizo 1.4s var(--sai) both; text-shadow: 0 2px 10px #07080faa; }
   .juizo.p { color: var(--laranja); }
   @keyframes juizo { 0% { opacity: 0; scale: 0.7; } 15%, 65% { opacity: 1; scale: 1; } 100% { opacity: 0; translate: -50% -30%; } }
-  .versos { align-self: end; padding: 0 5vw 15vh; }
+  .versos { align-self: end; padding: 0 5vw 14vh; }
   .semletra { text-align: center; }
 
   .saguao { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 6vw; padding: 7vh 5vw 20vh; align-items: center; height: 100%; }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NotaMusical, Verso } from "./api";
 import { Afinador } from "./afinador";
-import { distancia, Juiz, RelogioDoCelular } from "./nota";
+import { distancia, Juiz, premiar, RelogioDoCelular } from "./nota";
 
 const notas: NotaMusical[] = Array.from({ length: 24 }, (_, i) => [i * 0.6 + 1, i * 0.6 + 1.5, 57 + [0, 2, 4, 5, 7, 4][i % 6]!]);
 const versos: Verso[] = [0, 1, 2, 3].map((k) => ({ ini: 1 + k * 3.6, fim: 1 + k * 3.6 + 3.5, certeza: 1, palavras: [] }));
@@ -71,4 +71,17 @@ describe("afinador", () => {
     expect(a.medir(Float32Array.from({ length: 4096 }, () => ((s = (s * 16807) % 2147483647) / 2147483647 - 0.5) * 0.4))).toBeNaN();
   });
   it("dobra a oitava certa", () => expect(distancia(69, 57)).toBe(0));
+});
+
+describe("nota da tela", () => {
+  it("é inteira, e só quem chega perto pode levar 100", () => {
+    expect([0, 3.4, 62.5, 89.4].map((n) => premiar(n, 0))).toEqual([0, 3, 63, 89]);
+    expect(premiar(89.6, 0)).toBe(100);
+    expect([90, 95.2, 99].map((n) => premiar(n, 0.999))).toEqual([90, 95, 99]);
+    expect(premiar(100, 0.999)).toBe(100);
+  });
+  it("quanto mais perto, maior a chance, e nunca é certo", () => {
+    const vezes = (n: number) => Array.from({ length: 1000 }, (_, i) => premiar(n, i / 1000)).filter((x) => x === 100).length;
+    expect([90, 95, 99].map(vezes)).toEqual([200, 400, 560]);
+  });
 });

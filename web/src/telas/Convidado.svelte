@@ -12,7 +12,7 @@
   import { fade } from "svelte/transition";
   import { flip } from "svelte/animate";
   import { SvelteSet } from "svelte/reactivity";
-  import { api, capa, dia, ler, tempo, tomTexto, virgula, type Eu, type Musica, type Pedido, type Video } from "../lib/api";
+  import { api, capa, dia, ler, tempo, tomTexto, type Eu, type Musica, type Pedido, type Video } from "../lib/api";
   import { AZUL, CREME, LARANJA, TINTA } from "../lib/cores";
   import { andando, saindo } from "../lib/mover";
   import { recados, rota } from "../lib/rota.svelte";
@@ -190,8 +190,8 @@
   {:else}
     <section><h2>Melhores notas</h2>
       {#if vivo.estado.notas.length}
-        <ol class="notas">{#each vivo.estado.notas as n, i (n.id)}
-          <li><span class="num pos fraco">{i + 1}</span><span class="corta"><strong>{n.cantor}</strong><br /><span class="pequeno fraco">{n.titulo}</span></span><b class="num nota">{virgula(n.nota)}</b></li>
+        <ol class="notas">{#each vivo.estado.notas as n (n.id)}
+          <li><span class="num pos fraco">{vivo.estado.notas.findIndex((x) => x.nota === n.nota) + 1}</span><span class="corta"><strong>{n.cantor}</strong><br /><span class="pequeno fraco">{n.titulo}</span></span><b class="num nota">{n.nota}</b></li>
         {/each}</ol>
       {:else}<p class="fraco">Ninguém cantou ainda.</p>{/if}
     </section>

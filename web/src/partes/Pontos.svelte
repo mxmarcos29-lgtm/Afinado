@@ -1,3 +1,8 @@
+<script module lang="ts">
+  /** Um desenho já mediu e esta máquina não tem placa de vídeo: os próximos nem tentam se mexer. */
+  let semPlaca = false;
+</script>
+
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Parada } from "../lib/cores";
@@ -91,7 +96,7 @@ void main() {
   onMount(() => {
     const gl = tela.getContext("webgl2", { antialias: false, depth: false, powerPreference: "low-power" });
     if (!gl) { liso(); return; }
-    let anda = onda > 0;
+    let anda = onda > 0 && !semPlaca;
     const custos: number[] = [];
     let prog: WebGLProgram, quadro = 0, ultimo = 0, vendo = false, vivo = true, lw = 0, lh = 0;
     const u = (n: string) => gl.getUniformLocation(prog, n);
@@ -148,7 +153,7 @@ void main() {
         // Sem placa de vídeo quem desenha é o processador, e ele é da voz de quem canta: fica um quadro parado.
         gl!.readPixels(0, 0, 1, 1, gl!.RGBA, gl!.UNSIGNED_BYTE, new Uint8Array(4)); // espera o desenho acabar
         custos.push(performance.now() - antes);
-        if (custos.length === 3 && custos.sort((a, b) => a - b)[1]! > 12) { anda = false; cancelAnimationFrame(quadro); }
+        if (custos.length === 3 && custos.sort((a, b) => a - b)[1]! > 12) { semPlaca = true; anda = false; cancelAnimationFrame(quadro); }
       }
     }
     function ligar() {

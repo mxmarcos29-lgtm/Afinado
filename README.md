@@ -146,6 +146,7 @@ Os passos 5 e 6 precisam do endereço `https` da parte 3.
 - Teclas: espaço pausa, `N` próxima, setas para cima e para baixo mudam o tom, `V` liga a voz original, `I` o instrumental, `F` tela cheia.
 - Quem está cantando também muda o tom e a voz original pelo celular.
 - A nota compara a sua afinação com a do cantor original. A oitava não importa, e o atraso do microfone é descoberto sozinho.
+- A nota é um número inteiro, de 0 a 100, e só aparece no fim. Quem faz 90 ou mais às vezes é sorteado e leva 100: quanto mais perto, maior a chance.
 - No fim, a nota sobe e desce por uns 6 segundos antes de parar. Com pressa, aperte `N`: ela para na hora. Nos celulares, só aparece depois disso.
 
 ## MVSep (opcional)

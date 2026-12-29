@@ -57,7 +57,6 @@ export const tempo = (s: number) => {
 };
 export const dia = (d: string | null) =>
   d ? new Date(d.length > 10 ? d : d + "T12:00").toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }) : "";
-export const virgula = (n: number) => n.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 export const tomTexto = (n: number) => (n === 0 ? "Original" : n > 0 ? `+${n}` : `−${-n}`);
 
 export function situacao(m: Musica | null): { texto: string; tom: "ok" | "anda" | "erro" } {

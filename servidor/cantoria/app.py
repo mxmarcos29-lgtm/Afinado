@@ -243,10 +243,10 @@ def criar_app() -> FastAPI:
         for p in ps:
             p["dados"] = ms.get(p["musica"])
         notas = b.todos(
-            "SELECT n.id, n.cantor, n.nota, m.titulo, m.artista, n.criado FROM notas n JOIN musicas m ON m.id=n.musica"
+            "SELECT n.id, n.cantor, CAST(ROUND(n.nota) AS INTEGER) AS nota, m.titulo, m.artista, n.criado FROM notas n JOIN musicas m ON m.id=n.musica"
             # enquanto o palco faz suspense, a nota não aparece nos celulares
             " WHERE n.evento=? AND NOT EXISTS (SELECT 1 FROM pedidos p WHERE p.id=n.pedido AND p.estado='cantando')"
-            " ORDER BY n.nota DESC, n.id LIMIT 30", ev)
+            " ORDER BY ROUND(n.nota) DESC, n.id LIMIT 30", ev)
         cantadas = b.valor("SELECT COUNT(*) FROM pedidos WHERE evento=? AND estado='cantada'", ev)
         return {"evento": e, "fila": ps, "notas": notas, "cantadas": cantadas,
                 "palco": central.tocando.get(ev), "pc": pc_ligado()}
@@ -407,10 +407,10 @@ def criar_app() -> FastAPI:
         p = pedido_de(ev, v.pedido, q)
         b.fazer("DELETE FROM notas WHERE pedido=?", v.pedido)
         b.inserir("notas", evento=ev, pedido=v.pedido, musica=p["musica"], cantor=p["cantor"],
-                  nota=round(v.nota, 1), detalhes=json.dumps(v.detalhes))
+                  nota=round(v.nota), detalhes=json.dumps(v.detalhes))
         central.mudou(ev)
-        posicao = b.valor("SELECT COUNT(*)+1 FROM notas WHERE evento=? AND nota>?", ev, round(v.nota, 1))
-        recorde = b.um("SELECT cantor, nota FROM notas WHERE musica=? AND pedido IS NOT ? ORDER BY nota DESC LIMIT 1",
+        posicao = b.valor("SELECT COUNT(*)+1 FROM notas WHERE evento=? AND ROUND(nota)>?", ev, round(v.nota))
+        recorde = b.um("SELECT cantor, CAST(ROUND(nota) AS INTEGER) AS nota FROM notas WHERE musica=? AND pedido IS NOT ? ORDER BY nota DESC LIMIT 1",
                        p["musica"], v.pedido)
         return {"posicao": posicao, "recorde_anterior": recorde}
 

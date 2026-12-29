@@ -3,7 +3,7 @@
   import type { Letra, Verso } from "../lib/api";
 
   /** O verso da vez no meio, preenchido palavra por palavra, e o próximo logo abaixo, menor. */
-  let { letra, atraso = 0 }: { letra: Letra | null; atraso?: number } = $props();
+  let { letra, atraso = 0, sobe = $bindable(0) }: { letra: Letra | null; atraso?: number; /** Quanto o verso da vez passa de uma linha, em pixels. */ sobe?: number } = $props();
   const versos = $derived(letra?.linhas ?? []);
   // Um tamanho só para a música toda, em que quase todo verso cabe numa linha.
   const maior = $derived.by(() => {
@@ -31,12 +31,22 @@
     }
   }
   $effect(() => { void letra; i = 0; });
+  $effect(() => {
+    const p = raiz.querySelector<HTMLElement>(`[data-n="${i}"] p`); // o verso que está saindo ainda fica um instante na tela
+    if (!p) { sobe = 0; return; }
+    const olha = new ResizeObserver(() => {
+      const linha = parseFloat(getComputedStyle(p).lineHeight), mais = p.offsetHeight - linha;
+      sobe = mais > linha / 2 ? mais : 0;
+    });
+    olha.observe(p);
+    return () => olha.disconnect();
+  });
   const par = $derived([i, i + 1].filter((n) => versos[n]).map((n) => ({ n, v: versos[n] as Verso })));
 </script>
 
 <div class="letra" bind:this={raiz} style:--maior={maior}>
   {#each par as { n, v } (n)}
-    <div class={["verso", { futuro: n > i }]} out:fade={{ duration: 200 }}>
+    <div class={["verso", { futuro: n > i }]} data-n={n} out:fade={{ duration: 200 }}>
       {#if n === i}<div class="contagem" aria-hidden="true">{#each [3, 2, 1] as c (c)}<i class={{ acesa: contagem >= c }}></i>{/each}</div>{/if}
       <p>{#each v.palavras as p, k (k)}<span data-ini={p[1]} data-fim={p[2]}>{p[0]}</span>{" "}{/each}</p>
     </div>

@@ -7,6 +7,12 @@ const atrasos = (max: number) => Array.from({ length: Math.round(max / 0.02) + 1
 export type Juizo = "Perfeito" | "Ótimo" | "Bom" | "Quase";
 export interface Resultado { nota: number; afinacao: number; presenca: number; ritmo: number }
 
+/** A nota que vai para a tela, inteira. Quem chega perto às vezes leva 100: uma chance em cinco com 90, mais da metade com 99. */
+export function premiar(nota: number, sorte = Math.random()): number {
+  const n = Math.round(nota);
+  return n >= 90 && sorte < 0.2 + 0.04 * (n - 90) ? 100 : n;
+}
+
 /** Diferença até a nota em semitons, sem ligar para a oitava: homem canta música de mulher e vice-versa. */
 export function distancia(voz: number, nota: number): number {
   const d = (((voz - nota) % 12) + 12) % 12;

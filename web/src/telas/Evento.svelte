@@ -14,7 +14,7 @@
   import { onDestroy } from "svelte";
   import { flip } from "svelte/animate";
   import { fade } from "svelte/transition";
-  import { api, dia, ler, tempo, virgula, type Pedido } from "../lib/api";
+  import { api, dia, ler, tempo, type Pedido } from "../lib/api";
   import { andando, saindo } from "../lib/mover";
   import { copiarTexto } from "../lib/copiar";
   import { recados, rota } from "../lib/rota.svelte";
@@ -105,7 +105,7 @@
           </li>{/each}</ul>
         {:else}<p class="fraco">Ninguém pediu música ainda.</p>{/if}
       </section>
-      {#if vivo.estado?.notas.length}<section><h2>Notas</h2><ol>{#each vivo.estado.notas as n (n.id)}<li class="nota"><span class="corta"><strong>{n.cantor}</strong> <span class="fraco">{n.titulo}</span></span><b class="num">{virgula(n.nota)}</b></li>{/each}</ol></section>{/if}
+      {#if vivo.estado?.notas.length}<section><h2>Notas</h2><ol>{#each vivo.estado.notas as n (n.id)}<li class="nota"><span class="corta"><strong>{n.cantor}</strong> <span class="fraco">{n.titulo}</span></span><b class="num">{n.nota}</b></li>{/each}</ol></section>{/if}
     </div>
 
     <aside>
