@@ -37,6 +37,13 @@
     {#if !s.pcs.length}<p class="fraco pequeno">Extraia o ZIP e abra o Cantoria.bat. Ele já vem conectado a este NAS.</p>{/if}
   </section>
   <section>
+    <h2>Notebook para a festa</h2>
+    <p>Um programa só para o palco, para ligar o notebook na TV de outra casa.</p>
+    <a class="botao" href="/api/sistema/cantoria-notebook.zip" download>Baixar programa do notebook</a>
+    <p class="fraco pequeno">No notebook, extraia o ZIP e abra o Cantoria.bat.</p>
+    {#if !s.endereco.startsWith("https:")}<p class="fraco pequeno">Fora da sua rede, ele precisa do endereço público, logo abaixo.</p>{/if}
+  </section>
+  <section>
     <h2>Acesso de fora de casa</h2>
     <label class="campo"><span>Endereço público</span><input value={s.endereco} placeholder="https://karaoke.seudominio.com" inputmode="url" onchange={(e) => mudar({ endereco: e.currentTarget.value })} /></label>
     <p class="fraco pequeno">Sem https, o celular não funciona como microfone.</p>

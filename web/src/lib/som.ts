@@ -1,3 +1,4 @@
+import { arquivo, guarda } from "./guarda.svelte";
 import SignalsmithStretch from "signalsmith-stretch";
 import type { DadosPalco } from "./api";
 import { Afinador } from "./afinador";
@@ -33,7 +34,7 @@ export class Som {
     this.parar();
     this.#bufs = [];
     const pega = async (nome: string) => {
-      const r = await fetch(`/midia/${d.musica.id}/${nome}.ogg?v=${d.musica.versao}`);
+      const r = await guarda.pegar(arquivo(d.musica, `${nome}.ogg`));
       if (!r.ok) throw new Error("O áudio não chegou. Confira a ligação com o NAS.");
       return this.ctx.decodeAudioData(await r.arrayBuffer());
     };

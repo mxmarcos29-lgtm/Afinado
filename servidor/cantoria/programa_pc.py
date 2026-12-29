@@ -14,7 +14,7 @@ from . import config
 @lru_cache(1)
 def _ler(_pasta: str) -> dict[str, bytes]:
     p = config.PC
-    fs = [*p.glob("*.bat"), p / "requirements.txt", *(p / "cantoria_pc").glob("*.py")] if (p / "cantoria_pc").is_dir() else []
+    fs = [*p.glob("*.bat"), *p.glob("requirements*.txt"), *(p / "cantoria_pc").glob("*.py")] if (p / "cantoria_pc").is_dir() else []
     return {f.relative_to(p).as_posix(): f.read_bytes() for f in sorted(fs)}
 
 

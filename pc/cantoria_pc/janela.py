@@ -114,8 +114,9 @@ class Memoria(logging.Handler):
 class Janela:
     def __init__(self, raiz: ctk.CTk, memoria: Memoria, escondida: bool):
         self.raiz, self.memoria = raiz, memoria
-        self.motor = motor.Motor(CONFIG, CASA / "modelos")
-        self.porta = porta.Porta(lambda: motor.ler_config(CONFIG).get("servidor", ""))
+        self.so_palco = atualizar.so_palco()  # o notebook da festa
+        self.motor = self.novo_motor()
+        self.porta = porta.Porta(lambda: getattr(self.motor, "destino", "") or motor.ler_config(CONFIG).get("servidor", ""), sempre=self.so_palco)
         self.chamada = threading.Event()   # outra cópia ou a bandeja pediu para mostrar
         self.sair_pedido = threading.Event()
         self.reabrir: list[str] | None = None
@@ -150,6 +151,9 @@ class Janela:
         if escondida and self.bandeja:
             raiz.withdraw()
         self.passo()
+
+    def novo_motor(self) -> motor.Motor:
+        return (motor.SoPalco if self.so_palco else motor.Motor)(CONFIG, CASA / "modelos")
 
     # peças
     def fonte(self, tam: int = 14, forte: bool = False) -> ctk.CTkFont:
@@ -234,9 +238,10 @@ class Janela:
                            border_color=LADO, hover_color=SUAVE)
             b.pack(fill="x", padx=8, pady=(0, 4))
             self.abas[nome] = b
-        self.botao(f, "Abrir Cantoria", self.abrir_site, figura="abrir").pack(side="bottom", fill="x", padx=16, pady=(8, 24))
         self.b_pausa = self.botao(f, "Pausar", self.pausar, figura="pausar")
-        self.b_pausa.pack(side="bottom", fill="x", padx=16)
+        if not self.so_palco:  # nele, abrir a Cantoria é a ação principal da tela
+            self.botao(f, "Abrir Cantoria", self.abrir_site, figura="abrir").pack(side="bottom", fill="x", padx=16, pady=(8, 24))
+            self.b_pausa.pack(side="bottom", fill="x", padx=16)
         self.fig_pausa = {False: self.figura("pausar"), True: self.figura("continuar")}
         return f
 
@@ -269,6 +274,15 @@ class Janela:
         self.i_trilho = self.palco.create_rectangle(0, 0, 0, 0, width=0, fill="#5A5C6B")
         self.i_barra = self.palco.create_rectangle(0, 0, 0, 0, width=0, fill="#FF8F2B")
         self.palco.bind("<Configure>", lambda _e: self.pintar(True))
+        if self.so_palco:
+            d = ctk.CTkFrame(f, fg_color="transparent")
+            d.pack(fill="x", padx=24, pady=24)
+            self.botao(d, "Abrir Cantoria", self.abrir_site, True, figura="abrir").pack(anchor="w")
+            self.texto(d, "Antes da festa", 18, True).pack(anchor="w", pady=(32, 8))
+            self.texto(d, "Em casa, abra o palco do evento e toque em Baixar músicas.").pack(anchor="w")
+            self.texto(d, "Na festa", 18, True).pack(anchor="w", pady=(24, 8))
+            self.texto(d, "Ligue o notebook na internet e na TV, e abra o palco por aqui.").pack(anchor="w")
+            return f
         self.t_lista = self.texto(f, "Últimas músicas", 18, True)
         self.t_lista.pack(anchor="w", padx=24, pady=(24, 8))
         self.lista = ctk.CTkScrollableFrame(f, fg_color="transparent", corner_radius=0, scrollbar_button_color=SUAVE,
@@ -287,7 +301,8 @@ class Janela:
         return {
             "ligando": ("Ligando", "", None),
             "modelos": ("Baixando", f"{m.etapa} de modelos", m.progresso),
-            "esperando": ("Esperando músicas", f"Usando {m.aparelho}", None),
+            "esperando": ("Esperando músicas", f"Usando {m.aparelho}", None) if not self.so_palco else (
+                "Pronta para o palco", "Ligada ao NAS pela internet" if m.destino.startswith("https:") else "Ligada ao NAS pela rede de casa", None),
             "trabalhando": (m.musica, f"{m.etapa}, {pc}", m.progresso),
             "sem_nas": ("Sem contato com o NAS", "Nova tentativa a cada 10 segundos.", None),
             "recusada": ("O NAS recusou a chave", "", None),
@@ -317,7 +332,7 @@ class Janela:
         self.palco.coords(self.i_barra, m, y, m + int(livre * (x or 0)), y + h)
 
     def pintar_lista(self) -> None:
-        if self.visto.get("lista") is self.motor.feitas:
+        if self.so_palco or self.visto.get("lista") is self.motor.feitas:
             return
         self.visto["lista"] = self.motor.feitas
         for w in self.lista.winfo_children():
@@ -350,8 +365,20 @@ class Janela:
         d = ctk.CTkFrame(f, fg_color="transparent")
         d.pack(fill="both", expand=True, padx=(20, 16), pady=(18, 24))
         self.texto(d, "Ajustes", 28, True).pack(anchor="w")
-        s = self.secao(d, "Este PC")
+        s = self.secao(d, "Este notebook" if self.so_palco else "Este PC")
         self.s_inicio = self.chave_liga(s, "Abrir com o Windows, na bandeja", abre_com_o_windows(), self.mudar_inicio)
+        if not self.so_palco:
+            self.ajustes_do_preparo(d, s, c)
+        self.so_se_precisar(f)
+        s = self.secao(d, "NAS")
+        self.t_nas = self.texto(s, c.get("servidor", ""))
+        self.t_nas.pack(anchor="w", pady=(0, 8))
+        self.botao(s, "Trocar NAS", lambda: self.mostrar("conectar")).pack(anchor="w")
+        self.t_ajustes = self.texto(d, "", 13, cor=ERRO)
+        self.t_ajustes.pack(anchor="w", pady=(8, 0))
+        return f
+
+    def ajustes_do_preparo(self, d, s, c: dict) -> None:
         self.chave_liga(s, "Usar a placa de vídeo", not c.get("sem_gpu"), lambda v: self.mudar(sem_gpu=not v))
         s = self.secao(d, "Separação da voz")
         self.chave_liga(s, "Caprichar no instrumental", not c.get("rapido"), lambda v: self.mudar(rapido=not v))
@@ -372,14 +399,6 @@ class Janela:
         self.t_mvsep.pack(anchor="w", pady=(4, 0))
         if c.get("mvsep"):
             self.f_mvsep.pack(fill="x")
-        self.so_se_precisar(f)
-        s = self.secao(d, "NAS")
-        self.t_nas = self.texto(s, c.get("servidor", ""))
-        self.t_nas.pack(anchor="w", pady=(0, 8))
-        self.botao(s, "Trocar NAS", lambda: self.mostrar("conectar")).pack(anchor="w")
-        self.t_ajustes = self.texto(d, "", 13, cor=ERRO)
-        self.t_ajustes.pack(anchor="w", pady=(8, 0))
-        return f
 
     def mudar(self, **k) -> None:
         c = motor.ler_config(CONFIG) | k
@@ -466,12 +485,12 @@ class Janela:
             self.b_conectar.configure(state="normal", text="Conectar")
             if saida[0]:
                 return self.t_conectar.configure(text=saida[0])
-            motor.gravar_config(CONFIG, motor.ler_config(CONFIG) | {"servidor": dados[0], "chave": dados[1]})
+            motor.gravar_config(CONFIG, motor.ler_config(CONFIG) | {"servidor": dados[0], "chave": dados[1], "rede": "", "publico": ""})
             self.t_nas.configure(text=dados[0])
             if getattr(self, "fio", None) and self.fio.is_alive():  # já havia outro NAS: recomeça limpo
                 self.reabrir = []
                 return self.sair()
-            self.motor = motor.Motor(CONFIG, CASA / "modelos")
+            self.motor = self.novo_motor()
             self.ligar()
             self.mostrar("inicio")
 
@@ -537,7 +556,7 @@ class Janela:
 
         def fazer() -> None:
             try:
-                with motor.cliente(motor.ler_config(CONFIG)) as h:
+                with motor.cliente(motor.ler_config(CONFIG) | ({"servidor": self.motor.destino} if self.so_palco else {})) as h:
                     r = h.get("/api/pc/programa.zip")
                     r.raise_for_status()
                 atualizar.instalar(r.content, lista)
@@ -557,7 +576,8 @@ class Janela:
             i = pystray.MenuItem
             b = pystray.Icon("cantoria", icone.marca(64), "Cantoria", pystray.Menu(
                 i("Abrir janela", lambda: self.chamada.set(), default=True),
-                i(lambda _: "Continuar" if self.motor.pausado else "Pausar", lambda: setattr(self.motor, "pausado", not self.motor.pausado)),
+                i(lambda _: "Continuar" if self.motor.pausado else "Pausar", lambda: setattr(self.motor, "pausado", not self.motor.pausado),
+                  visible=not self.so_palco),
                 i("Abrir Cantoria", lambda: self.abrir_site()),
                 pystray.Menu.SEPARATOR,
                 i("Sair", lambda: self.sair_pedido.set())))
@@ -589,7 +609,7 @@ class Janela:
         if not c.get("viu_bandeja"):
             motor.gravar_config(CONFIG, c | {"viu_bandeja": True})
             try:
-                self.bandeja.notify("Ela continua preparando músicas. Clique no ícone para abrir.", "Cantoria na bandeja")
+                self.bandeja.notify(f"Ela continua {'ligada ao NAS' if self.so_palco else 'preparando músicas'}. Clique no ícone para abrir.", "Cantoria na bandeja")
             except Exception:
                 pass
 
@@ -603,7 +623,8 @@ def principal() -> None:
     os.chdir(CASA)
     if "--atalhos" in sys.argv:
         for onde, args in (("mesa", ""), ("menu", ""), ("inicio", "--bandeja")):
-            criar_atalho(onde, args)
+            if onde != "inicio" or not atualizar.so_palco():  # o notebook só abre quando for usar
+                criar_atalho(onde, args)
         return
     memoria = Memoria()
     arquivo = logging.handlers.RotatingFileHandler(CASA / "cantoria.log", maxBytes=500_000, backupCount=1, encoding="utf8")
@@ -621,7 +642,8 @@ def principal() -> None:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Cantoria.PC")
         k = ctypes.windll.kernel32
         k.GetCurrentProcess.restype = ctypes.c_void_p
-        k.SetPriorityClass(ctypes.c_void_p(k.GetCurrentProcess()), 0x4000)  # abaixo do normal: o PC continua leve
+        if not atualizar.so_palco():
+            k.SetPriorityClass(ctypes.c_void_p(k.GetCurrentProcess()), 0x4000)  # abaixo do normal: o PC continua leve
     ctk.set_appearance_mode(os.environ.get("CANTORIA_TEMA", "system"))
     raiz = ctk.CTk()
     janela.append(Janela(raiz, memoria, "--bandeja" in sys.argv))

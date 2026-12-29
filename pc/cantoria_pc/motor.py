@@ -5,10 +5,12 @@ O PC é que chama o NAS: não precisa abrir porta nem ter endereço fixo.
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import platform
 import re
+import secrets
 import sys
 import tempfile
 import threading
@@ -61,6 +63,17 @@ def conferir(servidor: str, chave: str) -> str:
     if r.status_code != 200:
         return "O NAS está com uma versão antiga. Reinicie o app Cantoria no ZimaOS."
     return ""
+
+
+def e_o_nas(servidor: str, chave: str, espera: float = 3) -> bool:
+    """O NAS prova que tem a chave, sem a chave sair daqui. Em outra casa, o mesmo IP pode ser de outro aparelho."""
+    n = secrets.token_urlsafe(16)
+    try:
+        r = httpx.get(f"{servidor}/api/pc/prova", params={"n": n}, timeout=httpx.Timeout(10, connect=espera), trust_env=False)
+        veio = r.json()["prova"]
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, TypeError):
+        return False
+    return hmac.compare_digest(str(veio).encode(), hmac.new(chave.encode(), b"cantoria " + n.encode(), "sha256").hexdigest().encode())
 
 
 def meu_nome(c: dict) -> str:
@@ -357,3 +370,59 @@ class Motor:
         finally:
             avisos.parar()
             acordado(False)
+
+
+class SoPalco(Motor):
+    """No notebook da festa: não prepara músicas. Só mantém o caminho até o NAS, pela rede de casa ou pela internet."""
+
+    destino = ""
+
+    def montar(self) -> None:
+        self.oferta = {"nome": meu_nome(ler_config(self.config)), "versao": VERSAO}
+        log.info("Cantoria %s, só para o palco", VERSAO)
+
+    def escolher(self) -> str:
+        """O primeiro caminho que responde, com o de casa na frente. Vazio se nenhum."""
+        c = ler_config(self.config)
+        for s in dict.fromkeys(x.rstrip("/") for x in (c.get("rede"), c.get("servidor"), c.get("publico")) if x):
+            if e_o_nas(s, c["chave"]):
+                return s
+        return ""
+
+    def aprender(self, http: httpx.Client) -> None:
+        """Endereços trocados em Ajustes chegam aqui sem instalar de novo."""
+        novos = {k: v for k, v in http.get("/api/pc/enderecos").raise_for_status().json().items() if k in ("rede", "publico") and v}
+        c = ler_config(self.config)
+        if c | novos != c:
+            gravar_config(self.config, c | novos)
+
+    def rodar(self, uma: bool = False) -> None:
+        self.montar()
+        while True:
+            try:
+                achou = self.escolher()
+                if not achou:
+                    if self.situacao != "sem_nas":
+                        log.warning("Sem contato com o NAS. Tentando a cada 10 segundos.")
+                    self.situacao = "sem_nas"
+                else:
+                    if achou != self.destino or self.situacao != "esperando":
+                        log.info("Ligado ao NAS por %s", achou)
+                    self.destino = achou
+                    with cliente(ler_config(self.config) | {"servidor": achou}) as http:
+                        self.ola(http)
+                        self.aprender(http)
+                    self.situacao = "esperando"
+            except Recusada:
+                self.situacao = "recusada"
+                log.error("O NAS recusou a chave.")
+                return
+            except httpx.HTTPError as e:
+                log.warning("O NAS não respondeu direito: %s", e)
+                self.situacao = "sem_nas"
+            except Exception as e:
+                log.exception("Erro")
+                self.situacao, self.erro = "erro", str(e)[:200]
+            if uma:
+                return
+            self._dormir(20 if self.situacao == "esperando" else 10)

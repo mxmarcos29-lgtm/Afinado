@@ -95,7 +95,7 @@ Usa o Tailscale Funnel. O endereço é fixo, como `https://cantoria.tail12ab.ts.
 7. **Não deixar vencer:** no painel do Tailscale, em **Machines**, abra o menu **⋯** da `cantoria` e toque em **Disable key expiry**. Sem isso, o acesso para depois de alguns meses.
 8. **Teste:** com o Wi-Fi do celular desligado, abra o endereço. Na primeira vez, ele pode levar alguns minutos para funcionar.
 
-O Tailscale limita a velocidade do Funnel e não diz quanto. Para pedir músicas e usar o celular como microfone, o volume é pequeno. Se der, abra o palco dentro de casa, pelo endereço do NAS.
+O Tailscale limita a velocidade do Funnel e não diz quanto. Para pedir músicas e usar o celular como microfone, o volume é pequeno. Para o palco fora de casa, use o programa do notebook, que baixa as músicas antes.
 
 ### Para usar sempre, com um domínio seu
 
@@ -116,6 +116,17 @@ Para fechar o acesso de fora, pare o app **Túnel da Cantoria** ou **Cantoria fo
 Quem instalou pelo terminal também pode usar `docker compose --profile fora up -d`, com `TUNNEL_TOKEN` no `.env` e `http://cantoria:8420` em **Service URL**.
 
 De fora, cada pessoa só enxerga o evento do convite dela e não consegue baixar as músicas. A administração pede a senha.
+
+## Levar para outra casa, com um notebook
+
+O programa do notebook só cuida do palco: não prepara músicas nem precisa de placa de vídeo. Ele acha o NAS sozinho, pela rede de casa ou pelo endereço público, e libera o microfone. O notebook não precisa do Tailscale.
+
+1. **Endereço público:** faça a parte 3 e confira se ele está em **Ajustes**, no site.
+2. **Instalar, ainda em casa:** no notebook, abra o site, entre em **Ajustes** e toque em **Baixar programa do notebook**. Extraia o ZIP inteiro e abra o **Cantoria.bat**.
+3. **Baixar as músicas, ainda em casa:** no programa, clique em **Abrir Cantoria**, entre com a senha do anfitrião, abra o palco do evento e toque em **Baixar músicas**. Espere aparecer que elas estão neste computador. Use sempre o mesmo navegador: as músicas ficam guardadas nele.
+4. **Na festa:** ligue o notebook na internet e na TV e abra o palco pelo programa.
+
+A internet ainda é usada para a fila, os pedidos, a letra e as músicas novas. Enquanto uma música toca, a próxima da fila já vai baixando. Se a internet cair, a música que está tocando continua, mas a próxima só começa quando ela voltar. Para liberar espaço depois, abra **Microfone e ajustes do palco** e toque em **Apagar músicas baixadas**.
 
 ## 4. Testar
 

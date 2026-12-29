@@ -250,6 +250,30 @@ def test_programa_do_pc_ja_vem_ligado(app, adm):
     assert "config.json" not in lista
     assert adm.get("/api/sistema").json()["pcs"][0]["ligado"]
 
+    adm.patch("/api/sistema", json={"endereco": "https://nas.ts.net"})
+    assert anonimo.get("/api/sistema/cantoria-notebook.zip").status_code == 401
+    r = adm.get("/api/sistema/cantoria-notebook.zip", headers={"host": "192.168.0.10:8420"})
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    ligacao = json.loads(z.read("Cantoria/config.json"))
+    assert ligacao["so_palco"] and ligacao["servidor"] == "http://192.168.0.10:8420" and ligacao["publico"] == "https://nas.ts.net"
+    assert "Cantoria/requirements-palco.txt" in z.namelist()
+
+
+def test_notebook_confere_o_nas_e_nao_troca_o_endereco_da_rede(app, adm):
+    import hmac
+
+    from fastapi.testclient import TestClient
+
+    anonimo, n = TestClient(app), "a" * 22
+    assert anonimo.get("/api/pc/prova", params={"n": n}).json()["prova"] == hmac.new(b"chave-do-pc-de-teste", b"cantoria " + n.encode(), "sha256").hexdigest()
+    assert anonimo.get("/api/pc/prova", params={"n": "x"}).status_code == 422
+    assert anonimo.get("/api/pc/enderecos").status_code == 401
+    anonimo.post("/api/pc/ola", json={"nome": "PC"}, headers=PC | {"host": "192.168.0.10:8420"})
+    # pela internet, o endereço que chega é o público: não é o da rede de casa
+    anonimo.post("/api/pc/ola", json={"nome": "Notebook"}, headers=PC | {"host": "nas.ts.net", "x-forwarded-proto": "https"})
+    assert anonimo.get("/api/pc/enderecos", headers=PC | {"host": "192.168.0.10:8420"}).json() == {"rede": "http://192.168.0.10:8420", "publico": ""}
+    assert not adm.get("/api/sistema").json()["pcs"]  # o notebook não prepara músicas
+
 
 def test_anfitriao_adiciona_o_que_achou_na_busca(app, adm, convidado):
     v = adm.get("/api/youtube", params={"busca": "lua cheia"}).json()["videos"][0]

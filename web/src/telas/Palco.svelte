@@ -11,11 +11,13 @@
   import { onDestroy } from "svelte";
   import { api, capa, dia, ler, tempo, tomTexto, type DadosPalco, type Pedido } from "../lib/api";
   import { FAIXAS, TINTA, type Parada } from "../lib/cores";
+  import { guarda } from "../lib/guarda.svelte";
   import { distancia, Juiz, premiar, RelogioDoCelular, type Exigencia, type Juizo, type Resultado } from "../lib/nota";
   import { recados, rota } from "../lib/rota.svelte";
   import { Som } from "../lib/som";
   import { suspense, type Suspense } from "../lib/suspense";
   import { Vivo, type Canto, type Comando } from "../lib/vivo.svelte";
+  import Confirmar from "../partes/Confirmar.svelte";
   import Folha from "../partes/Folha.svelte";
   import Pontos from "../partes/Pontos.svelte";
   import Letra from "../partes/Letra.svelte";
@@ -66,6 +68,18 @@
   const proximo = $derived(
     espera.find((p) => p.dados?.tocavel && (p.dados.separada || p.dados.estado === "pronta" || !estado?.pc)) ?? espera.find((p) => p.dados?.tocavel) ?? null,
   );
+  // -- músicas guardadas neste computador: a festa longe do NAS não depende da internet na hora -----
+  const daFila = $derived([...new Map((estado?.fila ?? []).flatMap((p) => (p.dados?.tocavel && p.dados.estado === "pronta" ? [[p.dados.id, p.dados] as const] : []))).values()]);
+  const faltam = $derived(daFila.filter((m) => !guarda.tem(m)).length);
+  const quantas = (n: number) => (n === 1 ? "1 música" : `${n} músicas`);
+  let fundo = $state("");
+  $effect(() => { const f = fundo; return () => { if (f.startsWith("blob:")) URL.revokeObjectURL(f); }; });
+  const seguinte = $derived(proximo?.dados && fase === "cantando" && tocando ? `${proximo.dados.id}/${proximo.dados.versao}` : "");
+  $effect(() => {
+    if (!seguinte) return;
+    const t = setTimeout(() => { if (proximo?.dados) void guarda.adiantar(proximo.dados, dados?.musica); }, 15_000); // a de agora chega primeiro
+    return () => clearTimeout(t);
+  });
   const link = $derived(estado?.evento ? `${endereco}/e/${estado.evento.codigo}` : "");
   /** Sem microfone neste computador, quem canta pode usar o próprio celular. */
   const peloCelular = $derived(aj.mic === "celular" || !micOk);
@@ -137,7 +151,7 @@
     try {
       await api("POST", `/eventos/${evento}/palco`, { acao: "chamar", pedido: p.id });
       dados = await ler<DadosPalco>(`/musicas/${p.dados.id}/palco`);
-      await som.carregar(dados);
+      [fundo] = await Promise.all([dados.video ? guarda.video(dados.musica, dados.video) : "", som.carregar(dados)]);
       tom = 0;
       await som.mudarTom(0);
       som.volumes(aj.voz, aj.instrumental);
@@ -321,8 +335,8 @@
 <svelte:window onkeydown={tecla} onpointermove={() => { if (!visivel || Math.random() < 0.05) mexeu++; }} />
 
 <main class={["noite", { "sem-cursor": fase === "cantando" && !visivel }]}>
-  {#if dados?.video && aj.video && fase !== "nota"}
-    <div class="fundo"><video bind:this={videoEl} src="/midia/{dados.musica.id}/{dados.video}" muted playsinline preload="auto"></video></div>
+  {#if dados?.video && fundo && aj.video && fase !== "nota"}
+    <div class="fundo"><video bind:this={videoEl} src={fundo} muted playsinline preload="auto"></video></div>
     <!-- O vídeo se desfaz em pontos até a tinta, e a letra fica sempre sobre fundo liso. -->
     <div class="solo" style:translate="0 {-sobe}px"><Pontos forma="faixa" paradas={[[0, null], [1, TINTA]]} cy={0.485} tamanho={0.14} onda={0.022} /></div>
   {/if}
@@ -338,7 +352,16 @@
       {#if liberaMic || aj.mic === "celular"}<p>Ligue o microfone antes de abrir, ou use o celular de quem canta.</p>
       {:else}<p>Neste endereço o navegador não libera o microfone. Para usar, toque em <b>Abrir Cantoria</b> no programa do PC{#if publico.startsWith("https:")}{" "}ou <a href="{publico}/palco/{evento}">abra pelo endereço seguro</a>{/if}.</p>{/if}
       <div class="lado"><button class="botao forte grande" onclick={abrir}>Abrir palco</button>
-        <button class="botao grande" onclick={() => rota.ir(`/evento/${evento}`)}>Voltar ao evento</button></div>
+        <button class="botao grande" onclick={() => rota.ir(`/evento/${evento}`)}>Voltar ao evento</button>
+        {#if guarda.baixando}<button class="botao grande" onclick={() => guarda.parar()}>Parar download</button>
+        {:else if guarda.pode && faltam}<button class="botao grande" onclick={() => guarda.baixar(daFila)}>Baixar músicas</button>{/if}</div>
+      {#if guarda.pode && daFila.length}<div class="guarda">
+        {#if guarda.baixando}<p class="corta num">Baixando {guarda.baixando.n} de {guarda.baixando.total}{guarda.baixando.titulo ? `: ${guarda.baixando.titulo}` : ""}</p>
+          <progress aria-label="Download das músicas" max={guarda.baixando.total} value={guarda.baixando.n - 1 + guarda.parte}></progress>
+        {:else if guarda.falha}<p role="alert">{guarda.falha}</p>
+        {:else if faltam}<p>{faltam === 1 ? "Falta baixar" : "Faltam baixar"} {quantas(faltam)} da fila para tocar sem depender da internet.</p>
+        {:else}<p role="status">{daFila.length === 1 ? "A música da fila está" : `As ${daFila.length} músicas da fila estão`} neste computador.</p>{/if}
+      </div>{/if}
     </section>
   {:else if fase === "cantando" && dados}
     <header>
@@ -430,6 +453,8 @@
       <label class="marcar"><input type="checkbox" bind:checked={aj.video} /><span>Mostrar o vídeo no fundo</span></label>
     </div>
     <label class="campo"><span>Exigência da nota, a partir da próxima música</span><select bind:value={aj.exigencia}><option value="leve">Leve</option><option value="normal">Normal</option><option value="dura">Dura</option></select></label>
+    {#if guarda.bytes}<div class="guardadas"><p>Músicas neste computador: <span class="num">{Math.max(1, Math.round(guarda.bytes / 1024 ** 2))} MB</span></p>
+      <Confirmar acao="Apagar músicas baixadas" aviso="Elas continuam no NAS e podem ser baixadas de novo." fazer={() => recados.tentar(() => guarda.apagar(), "Músicas apagadas deste computador.")} /></div>{/if}
   </Folha>
 {/if}
 
@@ -448,8 +473,15 @@
   .grande { min-height: 3.4em; padding: 0 1.8em; font-size: 1em; }
 
   .lado { display: flex; flex-wrap: wrap; gap: 0.8em; }
-  .abrir { align-self: center; justify-self: start; padding: 0 5vw; display: grid; justify-items: start; gap: 24px; max-width: 900px; }
+  .abrir { align-self: center; justify-self: start; padding: 0 5vw; display: grid; justify-items: start; gap: 24px; min-width: min(62vw, 100%); max-width: max(900px, 66vw); }
   .abrir h1 { font-size: clamp(2.5rem, 7vw, 6rem); }
+
+  .guarda { width: 100%; height: calc(1.5em + 16px); }
+  .guarda progress { appearance: none; display: block; width: 100%; height: 8px; margin-top: 8px; border: 0; border-radius: 4px; overflow: hidden; background: var(--mais); }
+  .guarda progress::-webkit-progress-bar { background: var(--mais); }
+  .guarda progress::-webkit-progress-value { background: var(--laranja); }
+  .guarda progress::-moz-progress-bar { background: var(--laranja); }
+  .guardadas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 
   header { align-self: start; display: flex; justify-content: space-between; gap: 5vw; padding: 3.5vh 5vw; text-shadow: 0 1px 8px #07080faa; }
   header h2 { font-size: 1.7em; padding-bottom: 0.1em; }

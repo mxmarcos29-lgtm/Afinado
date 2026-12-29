@@ -29,6 +29,14 @@ def _estado(casa: Path) -> dict:
         return {}
 
 
+def so_palco(casa: Path = CASA) -> bool:
+    """O notebook da festa não tem as peças de preparar músicas."""
+    try:
+        return bool(json.loads((casa / "config.json").read_text(encoding="utf-8-sig")).get("so_palco"))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def _anotar(casa: Path, **k) -> None:
     (casa / ".atualizacao").mkdir(exist_ok=True)
     (casa / ".atualizacao/estado.json").write_text(json.dumps(k), encoding="utf8")
@@ -76,8 +84,9 @@ def instalar(zip_: bytes, lista: dict[str, str], casa: Path = CASA) -> None:
                 compile(b, n, "exec")
             (novo / n).write_bytes(b)
     uv = casa / "uv/uv.exe"
-    if "requirements.txt" in novos and uv.is_file():
-        subprocess.run([str(uv), "pip", "install", "-q", "--python", sys.executable, "-r", str(novo / "requirements.txt")],
+    pecas = "requirements-palco.txt" if so_palco(casa) else "requirements.txt"
+    if pecas in novos and uv.is_file():
+        subprocess.run([str(uv), "pip", "install", "-q", "--python", sys.executable, "-r", str(novo / pecas)],
                        check=True, creationflags=ESCONDIDO, timeout=1800)
     criados = [n for n in novos if not (casa / n).is_file()]
     for n in novos:

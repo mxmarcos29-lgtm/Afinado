@@ -1,6 +1,7 @@
 """API e páginas da Cantoria."""
 
 import asyncio
+import hmac
 import json
 import logging
 import re
@@ -13,7 +14,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile, WebSocket
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile, WebSocket
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 from starlette.background import BackgroundTask
@@ -678,6 +679,18 @@ def criar_app() -> FastAPI:
         return Response(programa_pc.pacote({"servidor": origem(req), "chave": b.ajuste("chave_pc")}), media_type="application/zip",
                         headers={"Content-Disposition": 'attachment; filename="Cantoria PC.zip"', "Cache-Control": "no-store"})
 
+    @app.get("/api/sistema/cantoria-notebook.zip")
+    def baixar_programa_do_notebook(req: Request, q: Admin):
+        """O mesmo programa, só para o palco: leva os dois caminhos até aqui, o da rede de casa e o público."""
+        if not programa_pc.arquivos():
+            raise erro(404, "O programa não veio nesta instalação.")
+        ligacao = {"servidor": origem(req), "chave": b.ajuste("chave_pc"), "so_palco": True, **enderecos()}
+        return Response(programa_pc.pacote(ligacao), media_type="application/zip",
+                        headers={"Content-Disposition": 'attachment; filename="Cantoria Notebook.zip"', "Cache-Control": "no-store"})
+
+    def enderecos() -> dict[str, str]:
+        return {"rede": b.ajuste("endereco_da_rede", ""), "publico": b.ajuste("endereco", "")}
+
     def origem(req: Request) -> str:
         """Por onde os outros aparelhos chegam aqui. O programa do PC abre o site em 127.0.0.1, que só serve para ele."""
         aqui = f"{'https' if https(req) else 'http'}://{req.headers.get('host')}"
@@ -699,7 +712,7 @@ def criar_app() -> FastAPI:
                 raise erro(429, "Muitas tentativas.")
             raise erro(401, "Chave do PC incorreta.")
         aqui = f"{'https' if https(req) else 'http'}://{req.headers.get('host')}"
-        if not so_neste_pc(aqui) and aqui != b.ajuste("endereco_da_rede"):
+        if not https(req) and not so_neste_pc(aqui) and aqui != b.ajuste("endereco_da_rede"):
             b.ajustar("endereco_da_rede", aqui)
 
     PC = [Depends(do_pc)]
@@ -727,6 +740,15 @@ def criar_app() -> FastAPI:
         if v.gpu:
             pcs[v.nome] = {"gpu": v.gpu, "versao": v.versao, "visto": time.time()}
         return programa_pc.lista()
+
+    @app.get("/api/pc/enderecos", dependencies=PC)
+    def enderecos_daqui():
+        return enderecos()
+
+    @app.get("/api/pc/prova")
+    def prova(n: Annotated[str, Query(pattern=r"^[A-Za-z0-9_-]{16,64}$")]):
+        """O notebook confere que é este NAS antes de mandar a chave: em outra casa, o mesmo IP pode ser de outro aparelho."""
+        return {"prova": hmac.new(b.ajuste("chave_pc").encode(), b"cantoria " + n.encode(), "sha256").hexdigest()}
 
     @app.get("/api/pc/programa.zip", dependencies=PC)
     def programa():
