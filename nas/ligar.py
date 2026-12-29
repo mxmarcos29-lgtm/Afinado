@@ -43,7 +43,7 @@ class Espera(BaseHTTPRequestHandler):
         self.wfile.write(r)
 
     def de_fora(self) -> bool:
-        return "cf-connecting-ip" in self.headers
+        return "cf-connecting-ip" in self.headers or "tailscale-funnel-request" in self.headers
 
     def do_GET(self) -> None:
         if not tem_senha.is_set() and not self.de_fora():

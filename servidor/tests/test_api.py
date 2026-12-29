@@ -147,6 +147,18 @@ def test_forca_bruta_e_origem(novo):
     assert s[-1] == 429 and s[0] == 404
 
 
+def test_quem_erra_a_senha_pelo_tailscale_nao_trava_os_outros(novo):
+    c = novo()
+
+    def entrar(senha, de):
+        cab = {"Tailscale-Funnel-Request": "?1", "X-Forwarded-For": de, "CF-Connecting-IP": "9.9.9.9"}
+        return c.post("/api/admin/entrar", json={"senha": senha}, headers=cab).status_code
+
+    # o começo da lista vem de quem visita: trocá-lo não dá tentativas novas
+    assert [entrar("x", f"1.1.1.{i}, 200.0.0.1") for i in range(9)] == [401] * 8 + [429]
+    assert entrar("senha-de-teste", "200.0.0.2") == 200
+
+
 def test_tempo_real_e_controle(app, adm, evento, convidado):
     ev = evento["id"]
     (m, _) = musicas_prontas(app, 2)

@@ -115,6 +115,9 @@ def criar_app() -> FastAPI:
         return r
 
     def ip(req: Request) -> str:
+        # O túnel põe o endereço de quem visita no fim da lista. O que vier antes pode ser inventado pelo visitante.
+        if req.headers.get("tailscale-funnel-request"):
+            return req.headers.get("x-forwarded-for", "?").split(",")[-1].strip()
         return req.headers.get("cf-connecting-ip") or (req.client.host if req.client else "?")
 
     def https(req: Request) -> bool:

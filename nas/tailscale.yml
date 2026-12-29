@@ -1,0 +1,32 @@
+# Endereço fixo e grátis, sem domínio. Os convidados não instalam nada.
+name: cantoria-tailscale
+services:
+  tailscale:
+    image: tailscale/tailscale:stable
+    container_name: cantoria-tailscale
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - type: bind
+        source: /DATA/AppData/cantoria-tailscale
+        target: /estado
+    command:
+      - sh
+      - -c
+      - |
+        tailscaled --tun=userspace-networking --statedir=/estado --port=0 >/dev/null 2>&1 &
+        sleep 3
+        echo "Se aparecer um link abaixo, abra e entre na sua conta."
+        until tailscale up --hostname=cantoria; do sleep 5; done
+        until tailscale funnel status 2>&1 | grep -q "Funnel on"; do
+          echo "Se aparecer outro link abaixo, abra e libere o Funnel."
+          tailscale funnel --bg --yes http://127.0.0.1:8420
+          sleep 10
+        done
+        echo "Pronto. Este é o endereço da sua Cantoria:"
+        tailscale funnel status
+        wait
+x-casaos:
+  main: tailscale
+  title:
+    en_us: Cantoria fora de casa

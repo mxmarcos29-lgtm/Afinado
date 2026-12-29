@@ -68,7 +68,7 @@ Usa placa NVIDIA, AMD ou Intel, por DirectML. No Linux, sem janela: `./instalar.
 
 ## 3. Abrir para fora de casa, sem VPN
 
-Usa o Cloudflare Tunnel, que é grátis. Não abre portas no roteador e já vem com `https`, sem o qual o microfone não funciona.
+Não abre portas no roteador e já vem com `https`, sem o qual o microfone não funciona. Há três jeitos: escolha um.
 
 Antes de abrir, confira se a senha do anfitrião é boa. É ela que protege a administração na internet.
 
@@ -82,9 +82,24 @@ O endereço muda toda vez que o NAS ou o túnel reinicia. Serve para experimenta
 4. Na Cantoria, em **Ajustes > Acesso de fora de casa**, cole esse endereço em **Endereço público**.
 5. Desligue o Wi-Fi do celular e abra o endereço com os dados móveis. Se a Cantoria aparecer, funcionou.
 
-### Para usar sempre, com um endereço que não muda
+### Para usar sempre, grátis e sem domínio
 
-Precisa de um domínio, como `seudominio.com`, que se paga por ano. O túnel é grátis.
+Usa o Tailscale Funnel. O endereço é fixo, como `https://cantoria.tail12ab.ts.net`. Só o NAS entra no Tailscale: os convidados abrem o endereço no navegador e não instalam nada.
+
+1. **Conta:** crie uma em [login.tailscale.com](https://login.tailscale.com/start), no plano grátis.
+2. **Arquivo:** salve [nas/tailscale.yml](https://raw.githubusercontent.com/mxmarcos29-lgtm/afinado/main/nas/tailscale.yml) no computador e instale no ZimaOS, como fez com a Cantoria.
+3. **Entrar:** nas configurações do app **Cantoria fora de casa**, abra **Terminal and Logs**. Vai aparecer um link que começa com `https://login.tailscale.com`. Abra e entre na sua conta.
+4. **Liberar:** volte ao registro. Se aparecer outro link, abra e aceite ligar o Funnel e o HTTPS.
+5. **Endereço:** quando o registro disser **Pronto**, copie o endereço que termina em `.ts.net`.
+6. **Cantoria:** em **Ajustes > Acesso de fora de casa**, cole em **Endereço público**.
+7. **Não deixar vencer:** no painel do Tailscale, em **Machines**, abra o menu **⋯** da `cantoria` e toque em **Disable key expiry**. Sem isso, o acesso para depois de alguns meses.
+8. **Teste:** com o Wi-Fi do celular desligado, abra o endereço. Na primeira vez, ele pode levar alguns minutos para funcionar.
+
+O Tailscale limita a velocidade do Funnel e não diz quanto. Para pedir músicas e usar o celular como microfone, o volume é pequeno. Se der, abra o palco dentro de casa, pelo endereço do NAS.
+
+### Para usar sempre, com um domínio seu
+
+Usa o Cloudflare Tunnel. O túnel é grátis, mas o domínio, como `seudominio.com`, se paga por ano.
 
 1. **Conta:** crie uma em [dash.cloudflare.com](https://dash.cloudflare.com/sign-up).
 2. **Domínio:** compre um no próprio painel da Cloudflare. Se você já tem um em outro lugar, como o Registro.br, adicione-o no painel e troque os servidores DNS dele pelos dois que a Cloudflare mostrar. A troca pode levar algumas horas.
@@ -96,7 +111,7 @@ Precisa de um domínio, como `seudominio.com`, que se paga por ano. O túnel é 
 8. **Cantoria:** em **Ajustes > Acesso de fora de casa**, escreva `https://karaoke.seudominio.com` em **Endereço público**. Os convites e o QR code passam a usar esse endereço.
 9. **Teste:** com o Wi-Fi do celular desligado, abra o endereço e entre num evento.
 
-Para fechar o acesso de fora, pare o app **Túnel da Cantoria** no ZimaOS. Dentro de casa, tudo continua funcionando.
+Para fechar o acesso de fora, pare o app **Túnel da Cantoria** ou **Cantoria fora de casa** no ZimaOS. Dentro de casa, tudo continua funcionando.
 
 Quem instalou pelo terminal também pode usar `docker compose --profile fora up -d`, com `TUNNEL_TOKEN` no `.env` e `http://cantoria:8420` em **Service URL**.
 
