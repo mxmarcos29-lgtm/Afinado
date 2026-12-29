@@ -37,26 +37,25 @@ def gravar_ico(f: Path) -> Path:
     return f
 
 
-def cores(n: int = 1024) -> np.ndarray:
-    """O degradê da casa em n passos. Mistura em OKLab, como o site, para o meio não ficar cinza."""
-    a = np.array([[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]])
-    b = np.array([[0.2104542553, 0.7936177850, -0.0040720468], [1.9779984951, -2.4285922050, 0.4505937099], [0.0259040371, 0.7827717662, -0.8086757660]])
-    c = np.array([TINTA, AZUL, CREME, LARANJA, VERMELHO, TINTA]) / 255
-    lab = np.cbrt(np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4) @ a.T) @ b.T
-    p = np.linspace(0, 1, n)
-    lab = np.stack([np.interp(p, np.linspace(0, 1, 6), lab[:, k]) for k in range(3)], 1)
-    x = np.clip((lab @ np.linalg.inv(b).T) ** 3 @ np.linalg.inv(a).T, 0, 1)
-    return np.round(255 * np.where(x <= 0.0031308, 12.92 * x, 1.055 * x ** (1 / 2.4) - 0.055)).astype(np.uint8)
-
-
-def palco(w: int, h: int, cela: int = 1) -> Image.Image:
-    """O degradê granulado do site: o centro no canto de baixo e a parte escura do lado do texto."""
-    lw, lh = -(-w // cela), -(-h // cela)
-    y, x = np.mgrid[:lh, :lw]
-    t = 0.86 - np.hypot(x - 0.91 * lw, y - 0.97 * lh) / (1.07 * 0.9 * (lw * lh) ** 0.5)
-    t += (np.random.default_rng(7).random((lh, lw, 3)).sum(2) - 1.5) * 0.18  # o grão muda o lugar na lista, não a luz
-    im = Image.fromarray(cores()[np.clip(t * 1023, 0, 1023).astype(int)])
-    return im.resize((lw * cela, lh * cela), Image.NEAREST).crop((0, 0, w, h))
+def palco(w: int, h: int, escala: float = 1) -> Image.Image:
+    """O meio-tom do site: cores chapadas que trocam por pontos, com o centro no canto de baixo e o escuro do lado do texto."""
+    cela, giro = 9 * escala, np.radians(28.7)
+    c, s = np.cos(giro), np.sin(giro)
+    y, x = np.mgrid[:h, :w] + 0.5
+    gx, gy = (c * x + s * y) / cela, (c * y - s * x) / cela
+    pontos = []  # os quatro pontos em volta de cada pixel: o lugar deles na lista de cores e a distância
+    for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+        px, py = np.floor(gx) + dx, np.floor(gy) + dy
+        fora = np.hypot((c * px - s * py) * cela - 0.91 * w, (s * px + c * py) * cela - 0.97 * h) / (0.96 * (w * h) ** 0.5)
+        pontos.append((5 * (0.86 - fora), np.hypot(gx - px, gy - py) * cela))
+    im = np.full((h, w, 3), TINTA, float)
+    for j, cor in enumerate((AZUL, CREME, LARANJA, VERMELHO, TINTA)):
+        tinta = np.zeros((h, w))
+        for lugar, longe in pontos:
+            f = np.clip((lugar - j - 0.14) / 0.72, 0, 1)
+            tinta = np.maximum(tinta, np.where(f > 0, np.clip(0.74 * cela * f**0.65 - longe + 0.5, 0, 1), 0))
+        im += (np.array(cor) - im) * tinta[..., None]
+    return Image.fromarray(im.round().astype(np.uint8))
 
 
 def desenho(nome: str, cor: tuple, tam: int) -> Image.Image:

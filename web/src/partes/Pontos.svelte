@@ -1,16 +1,17 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { tabela, type Parada } from "../lib/cores";
+  import type { Parada } from "../lib/cores";
   /**
-   * Degradê granulado, desenhado na placa de vídeo. Primeiro a forma, que é um número por ponto: o lugar dele na lista
-   * de cores. O grão empurra esse número para os lados, e só então ele vira cor. Assim as cores se espalham umas nas
-   * outras, sem véu cinza por cima. A onda move a forma; o grão fica parado.
-   * "arco": da borda escura para o centro (cx, cy). "linha": 0 em cima e 1 embaixo. Cor nula é transparente.
+   * Meio-tom, como em cartaz impresso: só cores chapadas, e uma passa para a outra por pontos que crescem até se juntar.
+   * Primeiro a forma, que é um número por lugar da tela: a posição na lista de cores. Cada ponto da grade lê esse número
+   * no próprio centro e tira dali o tamanho, por isso fica sempre redondo. A onda move a forma; a grade fica parada.
+   * "arco": da borda para o centro (cx, cy). "faixa": uma fita ondulada com a crista em cy e a espessura em alturas da tela. "linha": de cima para baixo.
    */
-  let { forma = "linha", paradas, ruido = 0.09, cx = 0.91, cy = 0.97, tamanho = 0.9, curva = 0, onda = 0, ponto = 1 }: {
-    forma?: "arco" | "linha"; paradas: Parada[]; ruido?: number; cx?: number; cy?: number; tamanho?: number; curva?: number;
+  let { forma = "linha", paradas, cx = 0.91, cy = 0.97, tamanho = 0.9, inverte = false, onda = 0, cela = 0 }: {
+    forma?: "arco" | "faixa" | "linha"; paradas: Parada[]; cx?: number; cy?: number; tamanho?: number;
+    /** Na linha, conta de baixo para cima. */ inverte?: boolean;
     /** Quanto a onda empurra as cores. Zero é um quadro parado. */ onda?: number;
-    /** Tamanho do grão, em pontos da tela. */ ponto?: number;
+    /** Distância entre os pontos, em pixels da página. Zero acompanha o tamanho da tela. */ cela?: number;
   } = $props();
   let tela: HTMLCanvasElement;
   const VOLTA = 26; // segundos para uma onda passar
@@ -19,33 +20,48 @@
 void main() { gl_Position = vec4(vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0, 0, 1); }`;
   const PONTO = `#version 300 es
 precision highp float; precision highp int;
-uniform vec2 area, centro; uniform float raio, ruido, curva, onda, fase, cela; uniform bool arco; uniform sampler2D cores;
+uniform vec2 area, centro; uniform float raio, onda, fase, cela; uniform int forma, quantas; uniform bool inverte;
+uniform vec4 cores[6]; uniform float lugares[6];
 out vec4 cor;
-uvec3 sorte(uvec3 v) { // pcg3d: não repete desenho e dá igual em qualquer placa
-  v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
-  v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return v;
-}
-void main() {
-  vec2 c = floor(vec2(gl_FragCoord.x, area.y - gl_FragCoord.y) / cela), p = (c + 0.5) * cela;
-  float t;
-  if (arco) {
+const float VOLTA = 6.2831853;
+const mat2 GIRO = mat2(0.8771, 0.4802, -0.4802, 0.8771); // 28,7 graus
+float lugar(vec2 p) {
+  if (forma == 0) return inverte ? 1.0 - p.y / area.y : p.y / area.y;
+  if (forma == 1) {
     vec2 v = p - centro * area;
     float d = length(v) / raio, a = atan(v.y, v.x);
     // no centro todos os ângulos se encontram: a onda some ali para não deixar uma costura
-    t = 0.86 - d + onda * smoothstep(0.0, 0.45, d) * (sin(6.28318 * (d * 1.1 - fase) + 1.3 * sin(a * 2.0)) + 0.4 * sin(6.28318 * (d * 2.3 - fase) - a * 3.0));
-  } else t = p.y / area.y + curva * (p.x / area.x - 0.5);
-  vec3 n = vec3(sorte(uvec3(uvec2(c), 7u)) >> 8u) / 16777216.0;
-  t += (n.x + n.y + n.z - 1.5) * 2.0 * ruido; // quase um sino: a maioria fica perto, poucos vão longe
-  cor = texture(cores, vec2(clamp(t, 0.0, 1.0) * (1023.0 / 1024.0) + 0.5 / 1024.0, 0.5));
+    return 0.86 - d + onda * smoothstep(0.0, 0.45, d) * (sin(VOLTA * (d * 1.1 - fase) + 1.3 * sin(a * 2.0)) + 0.4 * sin(VOLTA * (d * 2.3 - fase) - a * 3.0));
+  }
+  float u = sqrt(area.x * area.y), x = p.x / u;
+  float crista = 0.8 * cos(VOLTA * ((x - 0.8) / 1.12 - fase)) + 0.2 * cos(VOLTA * ((x - 0.8) / 0.56 - fase));
+  return (p.y - centro.y * area.y - onda * u * (1.0 - crista)) / raio;
+}
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, area.y - gl_FragCoord.y), g = transpose(GIRO) * p / cela, b = floor(g);
+  float onde[4], longe[4];
+  for (int i = 0; i < 4; i++) { // os quatro pontos em volta: os de mais longe nunca chegam aqui
+    vec2 c = b + vec2(i & 1, i >> 1);
+    onde[i] = lugar(GIRO * c * cela);
+    longe[i] = distance(g, c) * cela;
+  }
+  cor = cores[0];
+  for (int j = 1; j < quantas; j++) {
+    float tinta = 0.0;
+    for (int i = 0; i < 4; i++) {
+      float f = ((onde[i] - lugares[j - 1]) / (lugares[j] - lugares[j - 1]) - 0.14) / 0.72;
+      if (f > 0.0) tinta = max(tinta, clamp(0.74 * cela * pow(min(f, 1.0), 0.65) - longe[i] + 0.5, 0.0, 1.0));
+    }
+    cor = mix(cor, cores[j], tinta);
+  }
 }`;
 
-  /** Navegador sem WebGL: o mesmo degradê, liso. */
+  /** Navegador sem WebGL: as mesmas cores em faixas lisas. */
   function liso() {
-    const c = (inverte: boolean) => paradas.map(([p, x]) => [inverte ? (0.86 - p) * 100 : p * 100, x ?? "transparent"] as const)
-      .sort((a, b) => a[0] - b[0]).map(([p, x]) => `${x} ${p}%`).join(", ");
-    const r = 1.07 * tamanho * Math.sqrt(tela.clientWidth * tela.clientHeight);
-    tela.style.background = forma === "arco"
-      ? `radial-gradient(${r}px circle at ${cx * 100}% ${cy * 100}%, ${c(true)})` : `linear-gradient(${c(false)})`;
+    const w = tela.clientWidth, h = tela.clientHeight, r = tamanho * Math.sqrt(w * h);
+    const onde = (p: number) => (forma === "arco" ? (0.86 - p) * 100 : forma === "faixa" ? 100 * (cy + p * tamanho) : (inverte ? 1 - p : p) * 100);
+    const c = paradas.map(([p, x]) => [onde(p), x ?? "transparent"] as const).sort((a, b) => a[0] - b[0]).map(([p, x]) => `${x} ${p}%`).join(", ");
+    tela.style.background = forma === "arco" ? `radial-gradient(${1.07 * r}px circle at ${cx * 100}% ${cy * 100}%, ${c})` : `linear-gradient(${c})`;
   }
 
   onMount(() => {
@@ -67,14 +83,14 @@ void main() {
       gl!.linkProgram(prog);
       if (!gl!.getProgramParameter(prog, gl!.LINK_STATUS)) { if (!gl!.isContextLost()) console.error(gl!.getProgramInfoLog(prog)); return; }
       gl!.useProgram(prog);
-      gl!.bindTexture(gl!.TEXTURE_2D, gl!.createTexture());
-      gl!.texImage2D(gl!.TEXTURE_2D, 0, gl!.RGBA, 1024, 1, 0, gl!.RGBA, gl!.UNSIGNED_BYTE, tabela(paradas));
-      for (const p of [gl!.TEXTURE_MIN_FILTER, gl!.TEXTURE_MAG_FILTER]) gl!.texParameteri(gl!.TEXTURE_2D, p, gl!.NEAREST);
+      const c = paradas.flatMap(([, x]) => (x ? [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255).concat(1) : [0, 0, 0, 0]));
+      gl!.uniform4fv(u("cores"), c);
+      gl!.uniform1fv(u("lugares"), paradas.map(([p]) => p));
+      gl!.uniform1i(u("quantas"), paradas.length);
+      gl!.uniform1i(u("forma"), ["linha", "arco", "faixa"].indexOf(forma));
+      gl!.uniform1i(u("inverte"), inverte ? 1 : 0);
       gl!.uniform2f(u("centro"), cx, cy);
-      gl!.uniform1f(u("ruido"), ruido);
-      gl!.uniform1f(u("curva"), curva);
       gl!.uniform1f(u("onda"), onda);
-      gl!.uniform1i(u("arco"), forma === "arco" ? 1 : 0);
     }
     function pintar(ms: number) {
       gl!.uniform1f(u("fase"), (ms / 1000 / VOLTA) % 1);
@@ -90,8 +106,8 @@ void main() {
       tela.height = Math.round(h * px);
       gl!.viewport(0, 0, tela.width, tela.height);
       gl!.uniform2f(u("area"), tela.width, tela.height);
-      gl!.uniform1f(u("raio"), 1.07 * tamanho * Math.sqrt(tela.width * tela.height));
-      gl!.uniform1f(u("cela"), Math.max(1, Math.round(ponto * px))); // sempre pontos inteiros, para o grão ficar nítido
+      gl!.uniform1f(u("raio"), tamanho * (forma === "arco" ? 1.07 * Math.sqrt(tela.width * tela.height) : tela.height));
+      gl!.uniform1f(u("cela"), px * (cela || Math.max(7, Math.sqrt(w * h) / 95)));
       pintar(performance.now());
     }
     const parado = matchMedia("(prefers-reduced-motion: reduce)");
@@ -101,11 +117,11 @@ void main() {
       ultimo = ms;
       const antes = performance.now();
       pintar(ms);
-      if (custos.length < 5) {
+      if (custos.length < 3) {
         // Sem placa de vídeo quem desenha é o processador, e ele é da voz de quem canta: fica um quadro parado.
         gl!.readPixels(0, 0, 1, 1, gl!.RGBA, gl!.UNSIGNED_BYTE, new Uint8Array(4)); // espera o desenho acabar
         custos.push(performance.now() - antes);
-        if (custos.length === 5 && custos.sort((a, b) => a - b)[2]! > 12) { anda = false; cancelAnimationFrame(quadro); }
+        if (custos.length === 3 && custos.sort((a, b) => a - b)[1]! > 12) { anda = false; cancelAnimationFrame(quadro); }
       }
     }
     function ligar() {

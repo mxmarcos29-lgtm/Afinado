@@ -83,6 +83,10 @@ async function volta(aparelho, tema) {
     await a.goto(url + "/musicas");
     await a.getByRole("button", { name: /Amanheceu/ }).waitFor();
     await conferir(a, n("musicas"));
+    await a.getByLabel("Buscar música").fill("lua cheia");
+    await a.getByText("Sem voz: não dá nota").waitFor();
+    await conferir(a, n("musicas-busca"));
+    await a.getByLabel("Buscar música").fill("");
     await a.getByRole("button", { name: /Amanheceu/ }).click();
     await conferir(a, n("musica"));
     await a.goto(url + "/ajustes");

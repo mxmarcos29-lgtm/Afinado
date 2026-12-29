@@ -551,12 +551,18 @@ def criar_app() -> FastAPI:
         central.mudou()
         return {"ok": True}
 
+    class Achado(BaseModel):
+        video: str = Field(pattern=youtube.VIDEO.pattern)
+        titulo: Texto = ""
+        canal: Texto = ""
+
     class Links(BaseModel):
-        links: list[Annotated[str, StringConstraints(max_length=300)]] = Field(max_length=200)
+        links: list[Annotated[str, StringConstraints(max_length=300)]] = Field(default_factory=list, max_length=200)
+        videos: list[Achado] = Field(default_factory=list, max_length=50)
 
     @app.post("/api/musicas")
     def adicionar(v: Links, q: Admin):
-        ids, ruins = [], []
+        ids, ruins = [_adicionar(x.video, x.titulo, x.canal) for x in v.videos], []
         for l in v.links:
             if x := youtube.id_do_link(l):
                 ids.append(_adicionar(x))

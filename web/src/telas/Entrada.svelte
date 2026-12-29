@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { api, dia, ler, type Evento } from "../lib/api";
-  import { DEGRADE, TINTA } from "../lib/cores";
+  import { FAIXAS, TINTA } from "../lib/cores";
   import { rota } from "../lib/rota.svelte";
-  import Grao from "../partes/Grao.svelte";
+  import Pontos from "../partes/Pontos.svelte";
 
   let { codigo, anfitriao, nome: inicial, admin, pronto }: {
     codigo: string; anfitriao: boolean; nome: string; admin: boolean; pronto: () => Promise<void>;
@@ -12,7 +12,7 @@
   let digitado = $state(codigo), nome = $state(admin ? "" : inicial), senha = $state("");
   let evento = $state.raw<Pick<Evento, "id" | "nome" | "data" | "estado"> | null>(null);
   let erro = $state(""), indo = $state(false);
-  // A capa é sempre escura, para o texto ficar na parte escura do degradê. A barra do celular acompanha.
+  // A capa é sempre escura, para o texto ficar na parte escura do desenho. A barra do celular acompanha.
   onMount(() => {
     const m = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'), antes = [...m].map((x) => x.content);
     m.forEach((x) => (x.content = TINTA));
@@ -49,7 +49,7 @@
 {#snippet aviso()}<p class="erro" id="erro" role="alert">{erro}</p>{/snippet}
 
 <div class="noite">
-<div class="fundo"><Grao forma="arco" paradas={DEGRADE} onda={0.04} /></div>
+<div class="fundo"><Pontos forma="faixa" paradas={FAIXAS} cy={0.64} tamanho={0.3} onda={0.06} /></div>
 <main>
   <p class="marca"><img src="/marca.svg" alt="" width="31" height="24" /> Cantoria</p>
   {#if anfitriao}

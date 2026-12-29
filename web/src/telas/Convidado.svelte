@@ -13,13 +13,14 @@
   import { flip } from "svelte/animate";
   import { SvelteSet } from "svelte/reactivity";
   import { api, capa, dia, ler, tempo, tomTexto, virgula, type Eu, type Musica, type Pedido, type Video } from "../lib/api";
-  import { AZUL, BRASA, TINTA } from "../lib/cores";
+  import { AZUL, CREME, LARANJA, TINTA } from "../lib/cores";
   import { andando, saindo } from "../lib/mover";
   import { recados, rota } from "../lib/rota.svelte";
   import { Vivo } from "../lib/vivo.svelte";
+  import { BuscaYoutube } from "../lib/youtube.svelte";
   import Esqueleto from "../partes/Esqueleto.svelte";
   import Folha from "../partes/Folha.svelte";
-  import Grao from "../partes/Grao.svelte";
+  import Pontos from "../partes/Pontos.svelte";
   import MicCelular from "../partes/MicCelular.svelte";
   import LinhaMusica from "../partes/Musica.svelte";
 
@@ -54,8 +55,7 @@
 
   let aba = $state<"musicas" | "fila" | "minhas" | "notas">("musicas");
   let busca = $state("");
-  let biblioteca = $state.raw<Musica[] | null>(null), videos = $state.raw<Video[]>([]);
-  let buscando = $state(false), falhaBusca = $state(""), buscada = $state("");
+  let biblioteca = $state.raw<Musica[] | null>(null);
   let vez = 0, filtrada = $state(""); // o que a biblioteca mostrada já filtrou
 
   async function filtrar(q: string) {
@@ -66,33 +66,20 @@
     } catch { /* a reconexão tenta de novo */ }
     if (v === vez) filtrada = q;
   }
-  async function procurar() {
-    const q = busca.trim();
-    if (q.length < 2 || (q === buscada && !falhaBusca)) return;
-    buscada = q;
-    buscando = true;
-    falhaBusca = "";
-    videos = [];
-    try {
-      const r = await ler<{ videos: Video[] }>(`/youtube?busca=${encodeURIComponent(q)}`);
-      if (q === buscada) videos = r.videos;
-    } catch (x) {
-      if (q === buscada) falhaBusca = (x as Error).message;
-    }
-    if (q === buscada) buscando = false;
-  }
+  const yt = new BuscaYoutube();
+  const procurar = () => yt.procurar(busca);
   $effect(() => {
     const q = busca.trim();
     const a = setTimeout(() => filtrar(q), 150);
     const b = q.length >= 3 ? setTimeout(procurar, 800) : 0;
-    if (!q) { videos = []; buscada = ""; buscando = false; falhaBusca = ""; }
+    if (!q) yt.limpar();
     return () => { clearTimeout(a); clearTimeout(b); };
   });
   // Biblioteca acompanha o que vai ficando pronto.
   const prontas = $derived(fila.filter((p) => p.dados?.estado === "pronta").length);
   $effect(() => { void prontas; filtrar(busca.trim()); });
 
-  const online = $derived(videos.filter((v) => !biblioteca?.some((m) => m.video === v.video)));
+  const online = $derived(yt.videos.filter((v) => !biblioteca?.some((m) => m.video === v.video)));
 
   type Escolha = { musica?: Musica; video?: Video };
   let escolha = $state.raw<Escolha | null>(null);
@@ -170,8 +157,8 @@
       {#if busca.trim().length >= 3 && filtrada.length >= 3}
         <section>
           <h2>No YouTube</h2>
-          {#if falhaBusca}<p>{falhaBusca} <button class="botao" onclick={() => procurar()}>Buscar de novo</button></p>
-          {:else if buscando || buscada !== busca.trim()}<Esqueleto linhas={4} />
+          {#if yt.falha}<p>{yt.falha} <button class="botao" onclick={() => procurar()}>Buscar de novo</button></p>
+          {:else if yt.esperando(busca)}<Esqueleto linhas={4} />
           {:else if !online.length}<p class="fraco">Nada novo com esse nome. Tente só o título ou só o artista.</p>
           {:else}<ul>{#each online as v (v.video)}
             <li><LinhaMusica {v} clicar={() => tocar({ video: v })}>
@@ -214,10 +201,10 @@
 {#if !vivo.ligado && vivo.estado}<p class="caiu" role="status">Reconectando…</p>{/if}
 
 <nav class="noite" bind:clientHeight={doca}>
-  <div class="borda"><Grao paradas={[[0.38, null], [0.5, AZUL], [0.9, TINTA]]} ruido={0.11} /></div>
+  <div class="borda"><Pontos paradas={[[0.2, null], [0.65, AZUL], [1, TINTA]]} cela={7} /></div>
   {#if minhaVez || ofereceMic}
     <section class="vez">
-      <Grao paradas={BRASA} ruido={0.09} curva={-0.25} />
+      <Pontos forma="arco" paradas={[[0.2, LARANJA], [0.86, CREME]]} cx={1} cy={0} tamanho={0.6} cela={8} />
       <div><h2>{minhaVez ? "É a sua vez" : "Você é a próxima pessoa"}</h2>
         <p class="corta">{(minhaVez ? cantando : minhas[0])?.dados?.titulo}</p></div>
       {#if ofereceMic}<MicCelular {vivo} {minhaVez} />{/if}

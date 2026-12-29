@@ -115,6 +115,30 @@ const provas = {
     await p.getByRole("button", { name: "Buscar de novo" }).click();
     await p.getByRole("button", { name: /Forró do Portão/ }).waitFor();
   },
+  async "anfitrião acha no YouTube e guarda, pelo computador"() {
+    const x = await b.newContext({ viewport: { width: 1280, height: 800 }, locale: "pt-BR", storageState: logado }), p = await x.newPage();
+    p.on("pageerror", (e) => erros.push(e.message));
+    const todas = async () => (await (await x.request.get(`${url}/api/musicas?limite=500`)).json()).musicas.filter((m) => m.video === "ddddddddddd");
+    for (const m of await todas()) await x.request.delete(`${url}/api/musicas/${m.id}`, { headers: { origin: url } });
+    await p.goto(url + "/musicas");
+    await p.getByLabel("Buscar música").fill("lua cheia");
+    const item = p.getByRole("button", { name: /KARAOKÊ/ });
+    await item.waitFor();
+    await p.mouse.move(5, 5);
+    const antes = (await item.boundingBox()).y;
+    await item.dblclick();
+    await p.getByText("Música adicionada.").waitFor();
+    await p.waitForTimeout(3500);
+    certo((await todas()).length === 1, "não guardou uma vez só");
+    certo((await item.boundingBox()).y === antes && (await item.innerText()).includes("Na biblioteca"), "a linha andou ou não marcou");
+    await p.getByRole("button", { name: "Desfazer" }).click();
+    await p.waitForTimeout(700);
+    certo((await todas()).length === 0 && !(await item.innerText()).includes("Na biblioteca"), "desfazer");
+    await p.getByLabel("Buscar música").fill("https://youtu.be/ddddddddddd");
+    await item.waitFor();
+    certo((await p.locator("main li").count()) === 1, "link colado na busca");
+    await x.close();
+  },
   async "limite de músicas por pessoa"() {
     const p = await celular(await novoEvento("Prova 4", { max_por_pessoa: 1 }), "Gil");
     await p.getByRole("button", { name: /Amanheceu/ }).click();

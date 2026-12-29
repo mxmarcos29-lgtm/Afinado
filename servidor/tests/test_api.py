@@ -235,3 +235,16 @@ def test_programa_do_pc_ja_vem_ligado(app, adm):
     assert {n: hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist()} == lista
     assert "config.json" not in lista
     assert adm.get("/api/sistema").json()["pcs"][0]["ligado"]
+
+
+def test_anfitriao_adiciona_o_que_achou_na_busca(app, adm, convidado):
+    v = adm.get("/api/youtube", params={"busca": "lua cheia"}).json()["videos"][0]
+    corpo = {"videos": [{k: v[k] for k in ("video", "titulo", "canal")}]}
+    assert convidado("Ana").post("/api/musicas", json=corpo).status_code == 403
+    (id,) = adm.post("/api/musicas", json=corpo).json()["musicas"]
+    m = adm.get(f"/api/musicas/{id}").json()
+    assert (m["video"], m["titulo_video"]) == (v["video"], v["titulo"]) and m["titulo"] and m["artista"]  # já com nome, antes de baixar
+    assert adm.post("/api/musicas", json=corpo).json()["musicas"] == [id]
+    achado = next(x for x in adm.get("/api/youtube", params={"busca": "lua cheia"}).json()["videos"] if x["video"] == v["video"])
+    assert achado["musica"] == id
+    assert adm.post("/api/musicas", json={"videos": [{"video": "../fora"}]}).status_code == 422

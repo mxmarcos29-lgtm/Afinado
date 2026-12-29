@@ -10,14 +10,14 @@
   import SkipForward from "@lucide/svelte/icons/skip-forward";
   import { onDestroy } from "svelte";
   import { api, capa, dia, ler, tempo, tomTexto, virgula, type DadosPalco, type Pedido } from "../lib/api";
-  import { DEGRADE, TINTA } from "../lib/cores";
+  import { FAIXAS, TINTA } from "../lib/cores";
   import { distancia, Juiz, RelogioDoCelular, type Exigencia, type Juizo, type Resultado } from "../lib/nota";
   import { recados, rota } from "../lib/rota.svelte";
   import { Som } from "../lib/som";
   import { suspense, type Suspense } from "../lib/suspense";
   import { Vivo, type Canto, type Comando } from "../lib/vivo.svelte";
   import Folha from "../partes/Folha.svelte";
-  import Grao from "../partes/Grao.svelte";
+  import Pontos from "../partes/Pontos.svelte";
   import Letra from "../partes/Letra.svelte";
   import Melodia from "../partes/Melodia.svelte";
   import Qr from "../partes/Qr.svelte";
@@ -54,7 +54,6 @@
   let contador = $state(0);
   let letraEl = $state<Letra>(), melodiaEl = $state<Melodia>(), videoEl = $state<HTMLVideoElement>();
   let mexeu = $state(0), visivel = $state(true);
-  const ponto = Math.max(1, innerWidth / 1100); // grão do mesmo tamanho aparente em TV Full HD ou 4K
   let endereco = $state("");
   ler<{ endereco: string }>("/endereco").then((r) => (endereco = r.endereco || location.origin)).catch(() => (endereco = location.origin));
 
@@ -321,12 +320,12 @@
 <main class={["noite", { "sem-cursor": fase === "cantando" && !visivel }]}>
   {#if dados?.video && aj.video && fase !== "nota"}
     <div class="fundo"><video bind:this={videoEl} src="/midia/{dados.musica.id}/{dados.video}" muted playsinline preload="auto"></video></div>
-    <!-- O vídeo se desfaz em grão até a tinta, e a letra fica sempre sobre fundo liso. -->
-    <div class="solo"><Grao paradas={[[0.44, null], [0.62, TINTA]]} ruido={0.07} {ponto} /></div>
-  {:else if !aberto}<div class="horizonte"><Grao forma="arco" paradas={DEGRADE} tamanho={0.75} onda={0.04} {ponto} /></div>
+    <!-- O vídeo se desfaz em pontos até a tinta, e a letra fica sempre sobre fundo liso. -->
+    <div class="solo"><Pontos paradas={[[0.44, null], [0.62, TINTA]]} /></div>
+  {:else if !aberto}<div class="horizonte"><Pontos forma="faixa" paradas={FAIXAS} cy={0.72} tamanho={0.26} onda={0.05} /></div>
   {:else}
     <!-- O brilho fica no canto, longe da fila, da melodia e da letra. -->
-    <div class="horizonte"><Grao forma="arco" paradas={DEGRADE} cx={1} cy={1.22} tamanho={0.4} onda={0.04} {ponto} /></div>
+    <div class="horizonte"><Pontos forma="arco" paradas={FAIXAS} cx={1} cy={1.22} tamanho={0.4} onda={0.04} /></div>
   {/if}
 
   {#if !estado}

@@ -2,7 +2,7 @@
   import { api } from "../lib/api";
   import { AZUL, TINTA } from "../lib/cores";
   import { recados, rota } from "../lib/rota.svelte";
-  import Grao from "../partes/Grao.svelte";
+  import Pontos from "../partes/Pontos.svelte";
   import Ajustes from "./Ajustes.svelte";
   import Biblioteca from "./Biblioteca.svelte";
   import Evento from "./Evento.svelte";
@@ -15,7 +15,7 @@
 </script>
 
 <header class="noite">
-  <div class="borda"><Grao paradas={[[0.1, TINTA], [0.5, AZUL], [0.62, null]]} ruido={0.11} /></div>
+  <div class="borda"><Pontos paradas={[[0, null], [0.6, AZUL], [1, TINTA]]} inverte cela={7} /></div>
   <a class="marca" href="/" onclick={(e) => { e.preventDefault(); rota.ir("/"); }}><img src="/marca.svg" alt="" width="31" height="24" /><span>Cantoria</span></a>
   <nav>{#each MENU as [c, nome] (c)}
     <a href="/{c}" aria-current={tela === c || (c === "" && tela === "evento") ? "page" : undefined} onclick={(e) => { e.preventDefault(); rota.ir("/" + c); }}>{nome}</a>
