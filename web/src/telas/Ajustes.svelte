@@ -7,7 +7,7 @@
   import Esqueleto from "../partes/Esqueleto.svelte";
 
   let { sair }: { sair: () => void } = $props();
-  interface Sistema { versao: string; chave_pc: string; livre: number; total: number; baixar_video: boolean; endereco: string; esperando: number; pcs: { nome: string; gpu: string; ligado: boolean }[] }
+  interface Sistema { versao: string; chave_pc: string; livre: number; total: number; baixar_video: boolean; endereco: string; daqui: string; esperando: number; pcs: { nome: string; gpu: string; ligado: boolean }[] }
   let s = $state.raw<Sistema | null>(null), copiado = $state(false);
   const ver = async () => { s = await ler("/sistema"); };
   recados.tentar(ver);
@@ -15,7 +15,7 @@
   onDestroy(() => clearInterval(t));
   const mudar = (v: object) => recados.tentar(async () => { await api("PATCH", "/sistema", v); await ver(); }, "Salvo.");
   async function copiar() {
-    const dados = `${location.origin}#${s!.chave_pc}`;
+    const dados = `${s!.daqui}#${s!.chave_pc}`;
     if (!(await copiarTexto(dados))) return recados.dizer(`O navegador não deixou copiar. Os dados são ${dados}`, true);
     copiado = true;
     setTimeout(() => (copiado = false), 2000);

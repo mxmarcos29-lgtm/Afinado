@@ -1,8 +1,11 @@
 import type { NotaMusical, Verso } from "./api";
 
 export type Exigencia = "leve" | "normal" | "dura";
-/** Distância em semitons que ainda vale tudo, e a que já não vale nada. */
-const TOLERA: Record<Exigencia, [number, number]> = { leve: [1.2, 3], normal: [0.8, 2.4], dura: [0.45, 1.5] };
+/**
+ * Distância em semitons que ainda vale tudo, a que já não vale nada, e a curva: quanto menor, mais a nota sobe para
+ * quem canta mais ou menos. No normal, um amador comum fica perto de 85 e quem desafina com vontade, perto de 70.
+ */
+const TOLERA: Record<Exigencia, [cheio: number, zero: number, curva: number]> = { leve: [1.4, 3.8, 0.5], normal: [1, 3.2, 0.55], dura: [0.8, 2.4, 0.75] };
 const atrasos = (max: number) => Array.from({ length: Math.round(max / 0.02) + 1 }, (_, i) => i * 0.02);
 export type Juizo = "Perfeito" | "Ótimo" | "Bom" | "Quase";
 export interface Resultado { nota: number; afinacao: number; presenca: number; ritmo: number }
@@ -103,7 +106,7 @@ export class Juiz {
     const c = this.#conta(v.notas, v.ini, v.fim);
     if (c.dentro < 0.2) return null;
     const x = c.certo / Math.max(c.dentro, 1e-6);
-    return { valor: x, juizo: x >= 0.75 ? "Perfeito" : x >= 0.55 ? "Ótimo" : x >= 0.32 ? "Bom" : "Quase" };
+    return { valor: x, juizo: x >= 0.72 ? "Perfeito" : x >= 0.5 ? "Ótimo" : x >= 0.27 ? "Bom" : "Quase" };
   }
 
   /** Nota do que já passou. Quem pula a música no meio é julgado só pelo que cantou. */
@@ -117,7 +120,7 @@ export class Juiz {
     const ritmo = Math.min(1, c.noTempo / ns.length / 0.85);
     // Só fazer barulho não pontua: presença e ritmo valem na medida em que há afinação.
     const cru = 0.7 * afinacao * presenca + 0.15 * presenca * Math.sqrt(afinacao) + 0.15 * ritmo;
-    return { nota: 100 * Math.min(1, cru ** 0.75), afinacao: afinacao * 100, presenca: presenca * 100, ritmo: ritmo * 100 };
+    return { nota: 100 * Math.min(1, cru ** TOLERA[this.exigencia][2]), afinacao: afinacao * 100, presenca: presenca * 100, ritmo: ritmo * 100 };
   }
 
   voltar(t: number): void {

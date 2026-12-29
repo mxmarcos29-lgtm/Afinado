@@ -262,3 +262,17 @@ def test_anfitriao_adiciona_o_que_achou_na_busca(app, adm, convidado):
     achado = next(x for x in adm.get("/api/youtube", params={"busca": "lua cheia"}).json()["videos"] if x["video"] == v["video"])
     assert achado["musica"] == id
     assert adm.post("/api/musicas", json={"videos": [{"video": "../fora"}]}).status_code == 422
+
+
+def test_aberto_pelo_programa_do_pc_o_convite_usa_o_endereco_da_rede(app, adm):
+    local = {"host": "127.0.0.1:8420"}
+    chave = {"Authorization": f"Bearer {app.state.banco.ajuste('chave_pc')}"}
+    onde = lambda: adm.get("/api/endereco", headers=local).json()  # noqa: E731
+    assert onde() == {"endereco": "http://127.0.0.1:8420", "publico": ""}
+    for host in ("192.168.0.10:8420", "127.0.0.1:8420"):  # o segundo não ensina nada
+        assert adm.post("/api/pc/ola", json={"nome": "PC"}, headers=chave | {"host": host}).status_code == 200
+    assert onde()["endereco"] == "http://192.168.0.10:8420"
+    assert adm.get("/api/sistema", headers=local).json()["daqui"] == "http://192.168.0.10:8420"
+    assert adm.get("/api/sistema", headers={"host": "nas.local:8420"}).json()["daqui"] == "http://nas.local:8420"
+    adm.patch("/api/sistema", json={"endereco": "https://festa.ts.net"})
+    assert onde() == {"endereco": "https://festa.ts.net", "publico": "https://festa.ts.net"}

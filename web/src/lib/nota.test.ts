@@ -38,7 +38,13 @@ describe("nota", () => {
     expect(vib(2)).toBeLessThan(vib(1));
     expect(vib(3)).toBeLessThan(vib(2));
   });
-  it("uma nota só, do começo ao fim, não engana", () => expect(cantar(() => 57).nota).toBeLessThan(62));
+  it("uma nota só, do começo ao fim, não engana", () => expect(cantar(() => 57).nota).toBeLessThan(72));
+  it("é generosa com quem canta mais ou menos", () => {
+    // cada nota sai um tom para cima ou para baixo, e uma em cada oito não sai
+    const amador = cantar((n, t) => (Math.floor(t / 0.6) % 8 === 7 ? NaN : n + [2, -0.5, 1, -2, 0.3, 1.5, -1][Math.floor(t / 0.6) % 7]!)).nota;
+    expect(amador).toBeGreaterThan(78);
+    expect(amador).toBeLessThan(93);
+  });
   it("em silêncio, zero", () => expect(cantar(() => NaN).nota).toBe(0));
 });
 

@@ -57,8 +57,9 @@
   let letraEl = $state<Letra>(), melodiaEl = $state<Melodia>(), videoEl = $state<HTMLVideoElement>();
   let sobe = $state(0); // verso de duas linhas: a tinta sobe junto
   let mexeu = $state(0), visivel = $state(true);
-  let endereco = $state("");
-  ler<{ endereco: string }>("/endereco").then((r) => (endereco = r.endereco || location.origin)).catch(() => (endereco = location.origin));
+  let endereco = $state(""), publico = $state("");
+  const liberaMic = !!navigator.mediaDevices; // só em https ou no próprio computador
+  ler<{ endereco: string; publico: string }>("/endereco").then((r) => { endereco = r.endereco || location.origin; publico = r.publico; }).catch(() => (endereco = location.origin));
 
   const espera = $derived(estado?.fila.filter((p) => p.estado === "espera") ?? []);
   /** Primeira que dá para cantar. Uma ainda no PC cede a vez a outra já pronta. */
@@ -334,7 +335,8 @@
   {:else if !aberto}
     <section class="abrir" bind:this={abertura}>
       <h1>{estado.evento?.nome}</h1>
-      <p>Ligue o microfone antes de abrir, ou use o celular de quem canta.</p>
+      {#if liberaMic || aj.mic === "celular"}<p>Ligue o microfone antes de abrir, ou use o celular de quem canta.</p>
+      {:else}<p>Neste endereço o navegador não libera o microfone. Para usar, toque em <b>Abrir Cantoria</b> no programa do PC{#if publico.startsWith("https:")}{" "}ou <a href="{publico}/palco/{evento}">abra pelo endereço seguro</a>{/if}.</p>{/if}
       <div class="lado"><button class="botao forte grande" onclick={abrir}>Abrir palco</button>
         <button class="botao grande" onclick={() => rota.ir(`/evento/${evento}`)}>Voltar ao evento</button></div>
     </section>

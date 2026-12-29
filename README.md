@@ -138,7 +138,9 @@ Os passos 5 e 6 precisam do endereço `https` da parte 3.
 
 ## Na hora
 
-- **Com microfone:** ligue no computador da TV e abra o palco pelo endereço público. O navegador só libera microfone em `https://` ou em `localhost`.
+- **Com microfone:** ligue-o no computador da TV. O navegador só libera o microfone no próprio computador ou em `https://`, nunca em `http://IP-DO-NAS`. Por isso:
+  - Se a TV está ligada no PC que tem o programa da Cantoria, abra o site pelo botão **Abrir Cantoria** do programa. Na primeira vez, entre com a senha do anfitrião.
+  - Em outro computador, abra o palco pelo endereço público (parte 3).
 - **Sem microfone:** quem canta usa o próprio celular, só para a nota. A voz não sai em nenhuma caixa, não é gravada e nem sai do aparelho: o celular manda apenas a altura das notas.
   - O botão **Usar celular como microfone** aparece na página do convite para quem está cantando e para a próxima pessoa. Nas músicas seguintes ele tende a ligar sozinho.
   - Precisa do endereço público (passo 3), mesmo dentro de casa, e da tela do celular aberta.
@@ -146,6 +148,7 @@ Os passos 5 e 6 precisam do endereço `https` da parte 3.
 - Teclas: espaço pausa, `N` próxima, setas para cima e para baixo mudam o tom, `V` liga a voz original, `I` o instrumental, `F` tela cheia.
 - Quem está cantando também muda o tom e a voz original pelo celular.
 - A nota compara a sua afinação com a do cantor original. A oitava não importa, e o atraso do microfone é descoberto sozinho.
+- Quem canta mais ou menos fica perto de 85, e quem desafina com vontade, perto de 70. Para deixar mais fácil ou mais difícil, abra o microfone no palco e mude a **Exigência da nota**.
 - A nota é um número inteiro, de 0 a 100, e só aparece no fim. Quem faz 90 ou mais às vezes é sorteado e leva 100: quanto mais perto, maior a chance.
 - No fim, a nota sobe e desce por uns 6 segundos antes de parar. Com pressa, aperte `N`: ela para na hora. Nos celulares, só aparece depois disso.
 
@@ -177,7 +180,7 @@ Para comparar processador, placa de vídeo e MVSep no seu computador, rode `comp
 | O que acontece | O que fazer |
 |---|---|
 | O YouTube pede para confirmar que não é um robô | Exporte os cookies de uma conta do YouTube para `cookies.txt` e coloque na pasta de dados do NAS. Prefira uma conta que não seja a sua principal. |
-| O microfone não aparece, na TV ou no celular | Abra pelo endereço `https://`. No celular, toque no cadeado ao lado do endereço e libere o microfone. |
+| O microfone não aparece, na TV ou no celular | No PC, abra pelo botão **Abrir Cantoria** do programa. Em outro aparelho, abra pelo endereço `https://`. No celular, toque no cadeado ao lado do endereço e libere o microfone. |
 | A nota sobe sem ninguém cantar | No palco, abra o microfone e ligue **Cancelar a música que entra no microfone**. |
 | A letra está adiantada ou atrasada | **Músicas** > a música > **Atrasar a letra**. |
 | O NAS não abre | Nas configurações do app no ZimaOS, abra **Terminal and Logs** e leia o final. |

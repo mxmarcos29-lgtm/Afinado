@@ -128,6 +128,7 @@ const provas = {
     const antes = (await item.boundingBox()).y;
     await item.dblclick();
     await p.getByText("Música adicionada.").waitFor();
+    await p.getByRole("button", { name: "Desfazer" }).hover(); // com o ponteiro em cima, o aviso espera
     await p.waitForTimeout(3500);
     certo((await todas()).length === 1, "não guardou uma vez só");
     certo((await item.boundingBox()).y === antes && (await item.innerText()).includes("Na biblioteca"), "a linha andou ou não marcou");

@@ -22,7 +22,7 @@ from pathlib import Path
 
 import customtkinter as ctk
 
-from . import atualizar, icone, motor
+from . import atualizar, icone, motor, porta
 from .mvsep import MODELOS as MVSEP
 
 log = logging.getLogger("cantoria-pc")
@@ -115,6 +115,7 @@ class Janela:
     def __init__(self, raiz: ctk.CTk, memoria: Memoria, escondida: bool):
         self.raiz, self.memoria = raiz, memoria
         self.motor = motor.Motor(CONFIG, CASA / "modelos")
+        self.porta = porta.Porta(lambda: motor.ler_config(CONFIG).get("servidor", ""))
         self.chamada = threading.Event()   # outra cópia ou a bandeja pediu para mostrar
         self.sair_pedido = threading.Event()
         self.reabrir: list[str] | None = None
@@ -483,7 +484,7 @@ class Janela:
         self.fio.start()
 
     def abrir_site(self) -> None:
-        webbrowser.open(motor.ler_config(CONFIG).get("servidor", ""))
+        webbrowser.open(self.porta.endereco())
 
     def pausar(self) -> None:
         self.motor.pausado = not self.motor.pausado
@@ -611,8 +612,8 @@ def principal() -> None:
     if sys.stdout is None:  # pythonw não tem terminal
         sys.stdout = sys.stderr = open(CASA / "cantoria.log", "a", encoding="utf8", buffering=1)
     janela: list[Janela] = []
-    porta = unica(lambda: janela and janela[0].chamada.set(), 30 if "--espera" in sys.argv else 0)
-    if not porta:
+    vez = unica(lambda: janela and janela[0].chamada.set(), 30 if "--espera" in sys.argv else 0)
+    if not vez:
         return
     if WINDOWS:
         import ctypes
@@ -626,7 +627,8 @@ def principal() -> None:
     janela.append(Janela(raiz, memoria, "--bandeja" in sys.argv))
     raiz.after(1500, atualizar.confirmar)
     raiz.mainloop()
-    porta.close()
+    vez.close()
+    janela[0].porta.fechar()
     if janela[0].reabrir is not None:
         raiz.withdraw()
         atualizar.reabrir(janela[0].reabrir)

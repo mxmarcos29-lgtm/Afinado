@@ -156,7 +156,7 @@ export class Som {
 
   async ligarMic(id = "", eco = false): Promise<void> {
     this.desligarMic();
-    if (!navigator.mediaDevices) throw new Error("O navegador só libera o microfone em https:// ou no próprio computador.");
+    if (!navigator.mediaDevices) throw new Error("Neste endereço o navegador não libera o microfone. Abra pelo botão Abrir Cantoria, no programa do PC, ou pelo endereço https.");
     this.#mic = await navigator.mediaDevices.getUserMedia({
       audio: { deviceId: id ? { exact: id } : undefined, echoCancellation: eco, noiseSuppression: false, autoGainControl: false },
     });

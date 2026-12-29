@@ -649,13 +649,13 @@ def criar_app() -> FastAPI:
         return {"ok": True}
 
     @app.get("/api/sistema")
-    def sistema(q: Admin):
+    def sistema(req: Request, q: Admin):
         d = shutil.disk_usage(config.DADOS)
         agora = time.time()
         return {
             "versao": VERSAO, "chave_pc": b.ajuste("chave_pc"), "livre": d.free, "total": d.total,
             "baixar_video": b.ajuste("baixar_video", True),
-            "endereco": b.ajuste("endereco", ""),
+            "endereco": b.ajuste("endereco", ""), "daqui": origem(req),
             "pcs": [{"nome": n, **p, "ligado": p["visto"] > agora - 60} for n, p in pcs.items()],
             "esperando": b.valor("SELECT COUNT(*) FROM tarefas WHERE estado='espera'"),
         }
@@ -675,13 +675,21 @@ def criar_app() -> FastAPI:
         """O programa do Windows já com o endereço por onde o anfitrião abriu o site e com a chave."""
         if not programa_pc.arquivos():
             raise erro(404, "O programa do PC não veio nesta instalação.")
-        base = f"{'https' if req.headers.get('x-forwarded-proto') == 'https' else 'http'}://{req.headers.get('host')}"
-        return Response(programa_pc.pacote({"servidor": base, "chave": b.ajuste("chave_pc")}), media_type="application/zip",
+        return Response(programa_pc.pacote({"servidor": origem(req), "chave": b.ajuste("chave_pc")}), media_type="application/zip",
                         headers={"Content-Disposition": 'attachment; filename="Cantoria PC.zip"', "Cache-Control": "no-store"})
 
+    def origem(req: Request) -> str:
+        """Por onde os outros aparelhos chegam aqui. O programa do PC abre o site em 127.0.0.1, que só serve para ele."""
+        aqui = f"{'https' if https(req) else 'http'}://{req.headers.get('host')}"
+        return (b.ajuste("endereco_da_rede") or aqui) if so_neste_pc(aqui) else aqui
+
+    def so_neste_pc(endereco: str) -> bool:
+        return urlsplit(endereco).hostname in ("127.0.0.1", "localhost", "::1")
+
     @app.get("/api/endereco")
-    def endereco(q: Eu):
-        return {"endereco": b.ajuste("endereco", "")}
+    def endereco(req: Request, q: Eu):
+        publico = b.ajuste("endereco", "")
+        return {"endereco": publico or origem(req), "publico": publico}
 
     # -- PC com placa de vídeo -------------------------------------------------------------------
     def do_pc(req: Request) -> None:
@@ -690,6 +698,9 @@ def criar_app() -> FastAPI:
             if not freio_senha.passou(ip(req)):
                 raise erro(429, "Muitas tentativas.")
             raise erro(401, "Chave do PC incorreta.")
+        aqui = f"{'https' if https(req) else 'http'}://{req.headers.get('host')}"
+        if not so_neste_pc(aqui) and aqui != b.ajuste("endereco_da_rede"):
+            b.ajustar("endereco_da_rede", aqui)
 
     PC = [Depends(do_pc)]
 
