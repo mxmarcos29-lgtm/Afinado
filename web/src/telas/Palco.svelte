@@ -391,11 +391,11 @@
       <div class="lista">
         {#if espera.length}
           <h2>Próximas</h2>
-          <ol>{#each espera.slice(0, 5) as p (p.id)}
+          <ol>{#each espera.slice(0, 4) as p (p.id)}
             <li class={{ primeira: p.id === proximo?.id }}><span class="capa">{#if p.dados}<img src={capa(p.dados)} alt="" />{/if}</span>
               <span class="corta"><strong>{p.cantor}</strong><br /><span class="fraco">{p.dados?.titulo ?? p.titulo}{#if p.dados && !p.dados.tocavel}, preparando{/if}</span></span></li>
           {/each}</ol>
-          {#if espera.length > 5}<p class="fraco">e mais {espera.length - 5}</p>{/if}
+          {#if espera.length > 4}<p class="fraco">e mais {espera.length - 4}</p>{/if}
         {:else}<h2>A fila está vazia</h2><p class="fraco">{dia(estado?.evento?.data ?? null) && estado?.evento?.estado === "aberto" ? `A festa é ${dia(estado.evento.data)}.` : "Quem começa?"}</p>{/if}
       </div>
     </section>
@@ -493,9 +493,9 @@
   .versos { align-self: end; padding: 0 5vw 14vh; }
   .semletra { text-align: center; }
 
-  .saguao { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 6vw; padding: 7vh 5vw 20vh; align-items: center; height: 100%; }
+  .saguao { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 6vw; padding: 5vh 5vw 28vh; align-items: center; height: 100%; }
   .saguao h1 { font-size: clamp(2.25rem, 4.6vw, 8rem); margin-bottom: 3vh; }
-  .qr { width: min(38vh, 100%); margin-bottom: 2vh; }
+  .qr { width: min(31vh, 100%); margin-bottom: 2vh; }
   .codigo { font-family: var(--titulo); letter-spacing: 0.1em; color: var(--laranja); }
   .lista h2 { font-size: 1.5em; margin-bottom: 0.8em; }
   .lista li { display: flex; align-items: center; gap: 1.1em; padding: 0.45em 0; }
