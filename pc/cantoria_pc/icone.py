@@ -38,15 +38,15 @@ def gravar_ico(f: Path) -> Path:
 
 
 def palco(w: int, h: int, escala: float = 1) -> Image.Image:
-    """O meio-tom do site: cores chapadas que trocam por pontos, com o centro no canto de baixo e o escuro do lado do texto."""
-    cela, giro = 9 * escala, np.radians(28.7)
+    """O meio-tom do site: cores chapadas que trocam por pontos, com o centro abaixo do canto e o escuro do lado do texto."""
+    cela, giro = 15 * escala, np.radians(28.7)
     c, s = np.cos(giro), np.sin(giro)
     y, x = np.mgrid[:h, :w] + 0.5
     gx, gy = (c * x + s * y) / cela, (c * y - s * x) / cela
     pontos = []  # os quatro pontos em volta de cada pixel: o lugar deles na lista de cores e a distância
     for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
         px, py = np.floor(gx) + dx, np.floor(gy) + dy
-        fora = np.hypot((c * px - s * py) * cela - 0.91 * w, (s * px + c * py) * cela - 0.97 * h) / (0.96 * (w * h) ** 0.5)
+        fora = np.hypot((c * px - s * py) * cela - w, (s * px + c * py) * cela - 1.15 * h) / (1.1 * w)
         pontos.append((5 * (0.86 - fora), np.hypot(gx - px, gy - py) * cela))
     im = np.full((h, w, 3), TINTA, float)
     for j, cor in enumerate((AZUL, CREME, LARANJA, VERMELHO, TINTA)):

@@ -58,7 +58,7 @@ Para atualizar, troque os arquivos da pasta, sem apagar o `.env`, e repita o pas
 
 1. No PC, abra o site da Cantoria, entre em **Ajustes** e toque em **Baixar programa do Windows**.
 2. Extraia o ZIP e abra `Cantoria.bat`. Se o Windows avisar que protegeu o computador, toque em **Mais informações > Executar assim mesmo**.
-3. Espere a instalação. A janela abre sozinha, já conectada ao NAS, e baixa os modelos (cerca de 1 GB).
+3. Espere a instalação. A janela abre sozinha, já conectada ao NAS, e baixa os modelos (cerca de 1,3 GB).
 
 Ao fechar a janela, ela continua na bandeja, ao lado do relógio, e abre junto com o Windows. O ícone tem uma bolinha verde trabalhando, cinza em pausa e vermelha com problema. Para sair de vez, clique nele com o botão direito e escolha **Sair**.
 
@@ -70,23 +70,33 @@ Usa placa NVIDIA, AMD ou Intel, por DirectML. No Linux, sem janela: `./instalar.
 
 Usa o Cloudflare Tunnel, que é grátis. Não abre portas no roteador e já vem com `https`, sem o qual o microfone não funciona.
 
-**Para testar, sem domínio nem conta**
+Antes de abrir, confira se a senha do anfitrião é boa. É ela que protege a administração na internet.
 
-1. Instale do mesmo jeito o texto de [nas/tunel.yml](https://raw.githubusercontent.com/mxmarcos29-lgtm/afinado/main/nas/tunel.yml).
-2. Nas configurações desse app, abra **Terminal and Logs** e procure o endereço `https://...trycloudflare.com`.
-3. No site, em **Ajustes**, escreva esse endereço em **Endereço público**. Ele muda quando o app reinicia.
+### Para testar hoje, sem conta e sem gastar
 
-**Para usar sempre, com um domínio seu na Cloudflare**
+O endereço muda toda vez que o NAS ou o túnel reinicia. Serve para experimentar, não para a festa.
 
-1. No painel da Cloudflare, abra **Networking > Tunnels**, crie um túnel e copie a chave (o texto longo depois de `--token`). No Zero Trust, o caminho é **Networks > Connectors**.
-2. No texto de `nas/tunel.yml`, troque a linha `command` por esta, com a sua chave, e instale:
+1. Abra [nas/tunel.yml](https://raw.githubusercontent.com/mxmarcos29-lgtm/afinado/main/nas/tunel.yml) e salve no computador (`Ctrl+S`, tipo "Todos os arquivos").
+2. No ZimaOS, instale como fez com a Cantoria: **+ > Install a customized app > Import > Docker Compose**, escolha o arquivo e toque em **Install**.
+3. Nas configurações do app **Túnel da Cantoria**, abra **Terminal and Logs** e procure o endereço `https://...trycloudflare.com`.
+4. Na Cantoria, em **Ajustes > Acesso de fora de casa**, cole esse endereço em **Endereço público**.
+5. Desligue o Wi-Fi do celular e abra o endereço com os dados móveis. Se a Cantoria aparecer, funcionou.
 
-   ```yaml
-   command: tunnel --no-autoupdate run --token COLE-A-CHAVE-AQUI
-   ```
+### Para usar sempre, com um endereço que não muda
 
-3. No túnel, adicione uma rota **Published application**: escolha o endereço (`karaoke.seudominio.com`) e, em **Service URL**, escreva `http://localhost:8420`.
-4. No site, em **Ajustes**, escreva o endereço público. Os convites e o QR code passam a usá-lo.
+Precisa de um domínio, como `seudominio.com`, que se paga por ano. O túnel é grátis.
+
+1. **Conta:** crie uma em [dash.cloudflare.com](https://dash.cloudflare.com/sign-up).
+2. **Domínio:** compre um no próprio painel da Cloudflare. Se você já tem um em outro lugar, como o Registro.br, adicione-o no painel e troque os servidores DNS dele pelos dois que a Cloudflare mostrar. A troca pode levar algumas horas.
+3. **Túnel:** no painel, abra **Networking > Tunnels** e toque em **Create Tunnel**. Dê o nome `cantoria` e toque em **Create Tunnel** de novo.
+4. **Chave:** em **Setup Environment**, escolha **Docker**. No comando que aparece, copie só o texto longo depois de `--token`. Essa chave é secreta.
+5. **Arquivo:** salve [nas/tunel-fixo.yml](https://raw.githubusercontent.com/mxmarcos29-lgtm/afinado/main/nas/tunel-fixo.yml) no computador, abra no Bloco de Notas, troque `COLE-A-CHAVE-AQUI` pela chave e salve.
+6. **NAS:** se você fez o teste acima, desinstale antes o app **Túnel da Cantoria**. Depois instale o arquivo do passo 5 do mesmo jeito. No painel da Cloudflare, o túnel passa a aparecer como **Healthy**.
+7. **Endereço:** abra o túnel no painel. Em **Routes**, toque em **Add route** e em **Published application**. Em **Hostname**, escreva `karaoke` e escolha o seu domínio. Em **Service URL**, escreva `http://localhost:8420`. Toque em **Add route**.
+8. **Cantoria:** em **Ajustes > Acesso de fora de casa**, escreva `https://karaoke.seudominio.com` em **Endereço público**. Os convites e o QR code passam a usar esse endereço.
+9. **Teste:** com o Wi-Fi do celular desligado, abra o endereço e entre num evento.
+
+Para fechar o acesso de fora, pare o app **Túnel da Cantoria** no ZimaOS. Dentro de casa, tudo continua funcionando.
 
 Quem instalou pelo terminal também pode usar `docker compose --profile fora up -d`, com `TUNNEL_TOKEN` no `.env` e `http://cantoria:8420` em **Service URL**.
 
@@ -131,15 +141,18 @@ O [MVSep](https://mvsep.com) separa a voz nos computadores deles, com modelos me
 - O MVSep [sofreu uma invasão em outubro de 2026](https://mvsep.com/security-incident), com cópia de contas, chaves e arquivos. Use uma senha exclusiva.
 - Conta grátis: uma música por vez, até 10 minutos cada e 50 por dia. Se o serviço falhar, o PC separa.
 
-Uma música de 4 minutos, com o que dá para saber hoje:
+## Qualidade da separação no PC
 
-| | Voz separada, em dB (mais é melhor) | Tempo |
+Em **Ajustes**, na janela do PC, a opção **Caprichar no instrumental** vem ligada. Ela usa um modelo mais novo, que leva menos pedaços dos instrumentos junto com a voz. Medido aqui em trechos de quatro músicas de estúdio:
+
+| | Instrumental, em dB (mais é melhor) | Uma música de 4 minutos, só no processador |
 |---|---|---|
-| **PC, processador** | 12,6 medidos aqui; 9,6 na régua do MVSep | 2 min 25 s medidos num Xeon de 4 núcleos a 2,3 GHz |
-| **PC, placa de vídeo** | Igual ao processador, porque o modelo é o mesmo | Meça com `comparar.bat` |
-| **MVSep, modelo padrão** | 12,2 na régua do MVSep | Meça com `comparar.bat`; depende da fila |
+| **Caprichado** (Mel-Band RoFormer) | 15,9 | 13 min 30 s |
+| **Rápido** (Kim Vocal 2) | 14,8 | 2 min 25 s |
 
-As duas réguas usam músicas diferentes. Só compare números da mesma régua: 9,6 com 12,2.
+Os tempos são de um Xeon de 4 núcleos a 2,3 GHz. Com placa de vídeo é bem mais rápido. Antes de usar a placa, a Cantoria confere se ela dá o mesmo resultado que o processador; se não der, avisa no **Registro** e usa o processador.
+
+Se ainda faltar corpo no instrumental, suba um pouco o controle **Voz** no palco: ele devolve o que saiu junto com a voz.
 
 Para comparar processador, placa de vídeo e MVSep no seu computador, rode `comparar.bat`, em `%LOCALAPPDATA%\Cantoria`. Ele baixa quatro músicas de referência (980 MB), mede tempo e qualidade e abre um relatório com os áudios.
 
@@ -160,7 +173,7 @@ As músicas são para uso em casa, com os seus convidados. Baixar vídeos contra
 
 Ideia e parte da inspiração visual: [KeyUp](https://github.com/owenliu0924/KeyUp). O código da Cantoria foi escrito do zero.
 Letras: [LRCLIB](https://lrclib.net). Download: [yt-dlp](https://github.com/yt-dlp/yt-dlp). Mudança de tom: [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch).
-Modelos: Kim Vocal 2 (separação), Omnilingual ASR (sincronia), Whisper turbo (transcrição) e SwiftF0 (melodia).
+Modelos: [Mel-Band RoFormer](https://huggingface.co/phuongnse/mel-roformer-kim-onnx) da Kimberley Jensen e Kim Vocal 2 (separação), Omnilingual ASR (sincronia), Whisper turbo (transcrição) e SwiftF0 (melodia).
 
 ## Testes automáticos
 

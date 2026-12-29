@@ -82,10 +82,14 @@ def unica(ao_chamar, espera: float) -> socket.socket | None:
                 pass
             return None
 
+    s.settimeout(0.3)  # sem prazo, fechar não solta a porta, e a versão nova não consegue abrir
+
     def ouvir() -> None:
         while True:
             try:
                 s.accept()[0].close()
+            except TimeoutError:
+                continue
             except OSError:
                 return
             ao_chamar()
@@ -255,7 +259,7 @@ class Janela:
         self.palco.pack(fill="x")
         from PIL import ImageTk
 
-        self.arte = ImageTk.PhotoImage(icone.palco(int(420 * self.esc), self.alto, self.esc))
+        self.arte = ImageTk.PhotoImage(icone.palco(int(390 * self.esc), self.alto, self.esc))
         self.i_arte = self.palco.create_image(0, 0, image=self.arte, anchor="ne")
         fam, px = "Segoe UI" if WINDOWS else "TkDefaultFont", lambda n: -int(n * self.esc)
         m = int(24 * self.esc)
@@ -281,7 +285,7 @@ class Janela:
             return "Em pausa", m.musica, m.progresso if m.musica else None
         return {
             "ligando": ("Ligando", "", None),
-            "modelos": ("Baixando os modelos", f"{m.etapa}. Só na primeira vez.", m.progresso),
+            "modelos": ("Baixando", f"{m.etapa} de modelos", m.progresso),
             "esperando": ("Esperando músicas", f"Usando {m.aparelho}", None),
             "trabalhando": (m.musica, f"{m.etapa}, {pc}", m.progresso),
             "sem_nas": ("Sem contato com o NAS", "Nova tentativa a cada 10 segundos.", None),
@@ -302,7 +306,7 @@ class Janela:
         self.visto["palco"] = estado
         w, m, (titulo, detalhe, x) = self.palco.winfo_width(), int(24 * self.esc), estado
         self.palco.coords(self.i_arte, w, 0)
-        livre = max(int(260 * self.esc), w - m - int(300 * self.esc))
+        livre = max(int(260 * self.esc), w - m - int(350 * self.esc))
         self.cortar(self.i_titulo, titulo, livre)
         self.cortar(self.i_detalhe, detalhe, livre)
         y, h = int(128 * self.esc), max(4, int(6 * self.esc))
@@ -322,8 +326,12 @@ class Janela:
         for x in self.motor.feitas[:30]:
             l = ctk.CTkFrame(self.lista, fg_color="transparent")
             l.pack(fill="x", padx=8, pady=(0, 12))
-            if x["aviso"]:
-                self.texto(l, x["aviso"], 13, cor=ERRO).pack(side="right", padx=(16, 0))
+            lado = ctk.CTkFrame(l, fg_color="transparent")
+            lado.pack(side="right", padx=(16, 0))
+            if x.get("onde"):
+                self.texto(lado, f"Separada no {x['onde']}", 13, cor=FRACO, height=20).pack(anchor="e")
+            if aviso := x["aviso"] or ("O MVSep não atendeu" if x.get("recusa") else ""):
+                self.texto(lado, aviso, 13, cor=ERRO, height=18).pack(anchor="e")
             self.texto(l, x["titulo"], 15, True, height=20).pack(anchor="w")
             self.texto(l, x["artista"], 13, cor=FRACO, height=18).pack(anchor="w")
 
@@ -345,6 +353,8 @@ class Janela:
         self.s_inicio = self.chave_liga(s, "Abrir com o Windows, na bandeja", abre_com_o_windows(), self.mudar_inicio)
         self.chave_liga(s, "Usar a placa de vídeo", not c.get("sem_gpu"), lambda v: self.mudar(sem_gpu=not v))
         s = self.secao(d, "Separação da voz")
+        self.chave_liga(s, "Caprichar no instrumental", not c.get("rapido"), lambda v: self.mudar(rapido=not v))
+        self.texto(s, "Mantém melhor os instrumentos. Sem placa de vídeo, passa de 10 minutos por música.", 13, cor=FRACO).pack(anchor="w", pady=(0, 12))
         self.chave_liga(s, "Usar o MVSep", bool(c.get("mvsep")), self.mudar_mvsep)
         self.f_mvsep = ctk.CTkFrame(s, fg_color="transparent")
         self.texto(self.f_mvsep, "A música sai da sua casa, sem o título. O MVSep foi invadido em outubro de 2026:\nuse nele uma senha exclusiva.",

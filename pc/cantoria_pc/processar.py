@@ -30,10 +30,12 @@ class Oficina:
     """Guarda os modelos carregados entre uma música e outra."""
 
     def __init__(self, pasta: Path, usar_gpu: bool = True,
-                 fora: mvsep.MVSep | None = None):
+                 fora: mvsep.MVSep | None = None, rapido: bool = False):
         self.pasta, self.gpu = pasta, placas() if usar_gpu else []
-        self.fora = fora
-        self._sep: separar.Separador | None = None
+        self.fora, self.rapido = fora, rapido
+        self.onde = ""  # quem separou a última música: "MVSep" ou "PC"
+        self.recusa = False  # o MVSep estava ligado, mas não atendeu
+        self._sep: separar.Separador | separar.Roformer | None = None
         self._ouvido: alinhar.Ouvido | None = None
         self._f0 = None
 
@@ -42,22 +44,31 @@ class Oficina:
         return {"CUDA": "NVIDIA (CUDA)", "Dml": "placa de vídeo (DirectML)", "CoreML": "Apple (CoreML)"}.get(
             self.gpu[0].removesuffix("ExecutionProvider"), self.gpu[0]) if self.gpu else "processador"
 
-    def separador(self) -> separar.Separador:
+    def separador(self, som: np.ndarray) -> separar.Separador | separar.Roformer:
         if self._sep is None:
-            f = modelos.garantir(self.pasta, "Kim_Vocal_2.onnx", log.info)
+            f = modelos.garantir(self.pasta, modelos.RAPIDO if self.rapido else modelos.MELHOR, log.info)
             self._sep = separar.carregar(f, self.gpu + CPU, 4 if self.gpu else 1)
+            if self.gpu and not self.rapido:
+                # Há placas que fazem esta conta errado sem avisar: um trecho tem de sair igual ao do processador.
+                db = self._sep.parecido(separar.carregar(f, CPU), som)
+                if db < 30:
+                    raise RuntimeError(f"ela não deu o mesmo resultado que o processador, {db:.0f} dB")
+                log.info("A placa de vídeo passou na conferência (%.0f dB).", db)
         return self._sep
 
     def separar(self, som: np.ndarray, avisar: Avisar) -> tuple[np.ndarray, np.ndarray]:
+        self.onde, self.recusa = "PC", False
         if self.fora:
             try:
-                return self.fora(som, avisar)
+                pronto = self.fora(som, avisar)
+                self.onde = "MVSep"
+                return pronto
             except mvsep.Falha as e:
+                self.recusa = True
                 log.warning("O MVSep não atendeu: %s. Separando neste PC.", e)
-        # Só um modelo: somar o Inst_HQ_5 rendia 0,2 dB em três músicas de teste e perdia 2,7 dB na outra.
         for tentativa in range(2):
             try:
-                voz, _ = self.separador()(som, lambda x: avisar("Separando a voz", x))
+                voz, _ = self.separador(som)(som, lambda x: avisar("Separando a voz", x))
                 if not np.isfinite(voz).all():
                     raise RuntimeError("a placa de vídeo devolveu valores inválidos")
                 return voz, som - voz

@@ -152,6 +152,32 @@ def test_pausa_no_meio_e_continua(ligado):
     assert motor.Motor(config, Path(".")).feitas == m.feitas  # o histórico fica guardado
 
 
+def test_marca_quem_separou_cada_musica(tmp_path):
+    config = tmp_path / "config.json"
+    antiga = lambda n: {"titulo": n, "artista": "Trio", "aviso": "", "quando": 1}  # noqa: E731
+    (tmp_path / "historico.json").write_text(json.dumps([antiga(n) for n in ("A", "B", "C", "D: ao vivo")]), encoding="utf8")
+    (tmp_path / "cantoria.log").write_text("""28/12 19:00:00  Cantoria PC 1.0, usando processador
+28/12 19:00:01  A: ao vivo - Trio: começando (música inteira)
+28/12 19:00:02  A - Trio: começando (música inteira)
+28/12 19:01:00  A - Trio: pronta em 60 s. Letra: nenhuma
+28/12 19:02:00  Cantoria PC 1.0, usando processador
+28/12 19:02:00  A voz é separada pelo MVSep, com x.
+28/12 19:03:00  B - Trio: começando (música inteira)
+28/12 19:03:10  O MVSep não atendeu: o pedido foi recusado. Separando neste PC.
+28/12 19:04:00  B - Trio: pronta em 60 s. Letra: nenhuma
+28/12 19:05:00  D: ao vivo - Trio: começando (música inteira)
+28/12 19:06:00  D: ao vivo - Trio: pronta em 60 s. Letra: LRCLIB, certeza 90%
+28/12 19:07:00  D: ao vivo - Trio: começando (só a letra)
+28/12 19:07:10  D: ao vivo - Trio: pronta em 10 s. Letra: Colada, certeza 90%
+""", encoding="utf8")
+    m = motor.Motor(config, tmp_path)
+    assert [(x["onde"], x.get("recusa", False)) for x in m.feitas] == [("PC", False), ("PC", True), ("", False), ("MVSep", False)]
+    m.anotar(antiga("D: ao vivo"), "", None)  # só a letra: continua valendo a separação de antes
+    assert m.feitas[0]["onde"] == "MVSep"
+    m.anotar(antiga("E"), "", "PC", True)
+    assert motor.Motor(config, tmp_path).feitas[0] | {"quando": 0} == {**antiga("E"), "quando": 0, "onde": "PC", "recusa": True}
+
+
 def test_chave_recusada(ligado):
     config, _ = ligado
     motor.gravar_config(config, {"servidor": "http://nas", "chave": "outra"})
@@ -159,3 +185,15 @@ def test_chave_recusada(ligado):
     m.rodar()
     assert m.situacao == "recusada"
     assert "recusou" in motor.conferir("http://nas", "outra") and motor.conferir("http://nas", CHAVE) == ""
+
+
+def test_fechar_solta_a_porta_para_a_versao_nova(monkeypatch):
+    janela = pytest.importorskip("cantoria_pc.janela")
+    monkeypatch.setattr(janela, "PORTA", 18421)
+    chamou = threading.Event()
+    primeira = janela.unica(chamou.set, 0)
+    assert primeira and janela.unica(lambda: None, 0) is None and chamou.wait(2)
+    primeira.close()
+    segunda = janela.unica(lambda: None, 5)
+    assert segunda
+    segunda.close()

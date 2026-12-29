@@ -5,13 +5,15 @@
    * Meio-tom, como em cartaz impresso: só cores chapadas, e uma passa para a outra por pontos que crescem até se juntar.
    * Primeiro a forma, que é um número por lugar da tela: a posição na lista de cores. Cada ponto da grade lê esse número
    * no próprio centro e tira dali o tamanho, por isso fica sempre redondo. A onda move a forma; a grade fica parada.
-   * "arco": da borda para o centro (cx, cy). "faixa": uma fita ondulada com a crista em cy e a espessura em alturas da tela. "linha": de cima para baixo.
+   * "arco": da borda para o centro (cx, cy). "faixa": uma fita ondulada com a crista em cy e a espessura em alturas da tela.
+   * "linha": de cima para baixo. "capa": mede o texto (livre) e enche o resto da tela, com um arco ao lado ou a fita embaixo.
    */
-  let { forma = "linha", paradas, cx = 0.91, cy = 0.97, tamanho = 0.9, inverte = false, onda = 0, cela = 0 }: {
-    forma?: "arco" | "faixa" | "linha"; paradas: Parada[]; cx?: number; cy?: number; tamanho?: number;
+  let { forma = "linha", paradas, cx = 0.91, cy = 0.97, tamanho = 0.9, inverte = false, onda = 0, cela = 0, livre }: {
+    forma?: "arco" | "faixa" | "linha" | "capa"; paradas: Parada[]; cx?: number; cy?: number; tamanho?: number;
     /** Na linha, conta de baixo para cima. */ inverte?: boolean;
     /** Quanto a onda empurra as cores. Zero é um quadro parado. */ onda?: number;
     /** Distância entre os pontos, em pixels da página. Zero acompanha o tamanho da tela. */ cela?: number;
+    /** O que fica sempre sobre a cor de fora. */ livre?: HTMLElement;
   } = $props();
   let tela: HTMLCanvasElement;
   const VOLTA = 26; // segundos para uma onda passar
@@ -56,14 +58,36 @@ void main() {
   }
 }`;
 
+  const passo = (w: number, h: number) => cela || Math.max(12, Math.sqrt(w * h) / 36);
+  function moldar(w: number, h: number) {
+    if (forma !== "capa") return { forma, cx, cy, tamanho };
+    const t = livre?.getBoundingClientRect(), k = tela.getBoundingClientRect(), folga = passo(w, h);
+    const x = t ? t.right - k.left : w / 2, y = t ? t.bottom - k.top : h / 2;
+    if (w > 1.1 * h && x < 0.62 * w) {
+      const longe = Math.hypot(1.04 * w - x, 1.1 * h - y) - folga;
+      return { forma: "arco" as const, cx: 1.04, cy: 1.1, tamanho: longe / (0.86 + 1.4 * onda) / 1.07 / Math.sqrt(w * h) };
+    }
+    const crista = Math.min(0.82, y / h + folga / h);
+    return { forma: "faixa" as const, cx, cy: crista, tamanho: Math.max(0.5, 1.1 - crista) };
+  }
+
   /** Navegador sem WebGL: as mesmas cores em faixas lisas. */
   function liso() {
-    const w = tela.clientWidth, h = tela.clientHeight, r = tamanho * Math.sqrt(w * h);
+    const w = tela.clientWidth, h = tela.clientHeight, { forma, cx, cy, tamanho } = moldar(w, h), r = tamanho * Math.sqrt(w * h);
     const onde = (p: number) => (forma === "arco" ? (0.86 - p) * 100 : forma === "faixa" ? 100 * (cy + p * tamanho) : (inverte ? 1 - p : p) * 100);
     const c = paradas.map(([p, x]) => [onde(p), x ?? "transparent"] as const).sort((a, b) => a[0] - b[0]).map(([p, x]) => `${x} ${p}%`).join(", ");
     tela.style.background = forma === "arco" ? `radial-gradient(${1.07 * r}px circle at ${cx * 100}% ${cy * 100}%, ${c})` : `linear-gradient(${c})`;
   }
 
+  let refazer = () => {};
+  $effect(() => {
+    void [cx, cy, tamanho, onda];
+    refazer();
+    if (!livre) return;
+    const olha = new ResizeObserver(() => refazer());
+    olha.observe(livre);
+    return () => olha.disconnect();
+  });
   onMount(() => {
     const gl = tela.getContext("webgl2", { antialias: false, depth: false, powerPreference: "low-power" });
     if (!gl) { liso(); return; }
@@ -87,10 +111,7 @@ void main() {
       gl!.uniform4fv(u("cores"), c);
       gl!.uniform1fv(u("lugares"), paradas.map(([p]) => p));
       gl!.uniform1i(u("quantas"), paradas.length);
-      gl!.uniform1i(u("forma"), ["linha", "arco", "faixa"].indexOf(forma));
       gl!.uniform1i(u("inverte"), inverte ? 1 : 0);
-      gl!.uniform2f(u("centro"), cx, cy);
-      gl!.uniform1f(u("onda"), onda);
     }
     function pintar(ms: number) {
       gl!.uniform1f(u("fase"), (ms / 1000 / VOLTA) % 1);
@@ -98,16 +119,22 @@ void main() {
     }
     function medir() {
       const w = tela.clientWidth, h = tela.clientHeight, px = devicePixelRatio;
+      if (!w || !h) return;
       // A barra do navegador do celular muda a altura o tempo todo: só refaz em mudança grande.
-      if (!w || !h || (w === lw && Math.abs(h - lh) < 90)) return;
-      lw = w;
-      lh = h;
-      tela.width = Math.round(w * px);
-      tela.height = Math.round(h * px);
-      gl!.viewport(0, 0, tela.width, tela.height);
-      gl!.uniform2f(u("area"), tela.width, tela.height);
+      if (w !== lw || Math.abs(h - lh) >= 90) {
+        lw = w;
+        lh = h;
+        tela.width = Math.round(w * px);
+        tela.height = Math.round(h * px);
+        gl!.viewport(0, 0, tela.width, tela.height);
+        gl!.uniform2f(u("area"), tela.width, tela.height);
+      }
+      const { forma, cx, cy, tamanho } = moldar(lw, lh);
+      gl!.uniform1i(u("forma"), ["linha", "arco", "faixa"].indexOf(forma));
+      gl!.uniform2f(u("centro"), cx, cy);
+      gl!.uniform1f(u("onda"), onda);
       gl!.uniform1f(u("raio"), tamanho * (forma === "arco" ? 1.07 * Math.sqrt(tela.width * tela.height) : tela.height));
-      gl!.uniform1f(u("cela"), px * (cela || Math.max(7, Math.sqrt(w * h) / 95)));
+      gl!.uniform1f(u("cela"), px * passo(lw, lh));
       pintar(performance.now());
     }
     const parado = matchMedia("(prefers-reduced-motion: reduce)");
@@ -136,11 +163,13 @@ void main() {
     medir();
     olho.observe(tela);
     regua.observe(tela);
+    refazer = medir;
     parado.addEventListener("change", ligar);
     tela.addEventListener("webglcontextlost", some);
     tela.addEventListener("webglcontextrestored", volta);
     return () => {
       vivo = false;
+      refazer = () => {};
       cancelAnimationFrame(quadro);
       olho.disconnect();
       regua.disconnect();

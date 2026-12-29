@@ -201,10 +201,10 @@
 {#if !vivo.ligado && vivo.estado}<p class="caiu" role="status">Reconectando…</p>{/if}
 
 <nav class="noite" bind:clientHeight={doca}>
-  <div class="borda"><Pontos paradas={[[0.2, null], [0.65, AZUL], [1, TINTA]]} cela={7} /></div>
+  <div class="borda"><Pontos paradas={[[0.2, null], [0.65, AZUL], [1, TINTA]]} cela={14} /></div>
   {#if minhaVez || ofereceMic}
     <section class="vez">
-      <Pontos forma="arco" paradas={[[0.2, LARANJA], [0.86, CREME]]} cx={1} cy={0} tamanho={0.6} cela={8} />
+      <Pontos forma="arco" paradas={[[0.2, LARANJA], [0.86, CREME]]} cx={1} cy={0} tamanho={0.62} cela={15} />
       <div><h2>{minhaVez ? "É a sua vez" : "Você é a próxima pessoa"}</h2>
         <p class="corta">{(minhaVez ? cantando : minhas[0])?.dados?.titulo}</p></div>
       {#if ofereceMic}<MicCelular {vivo} {minhaVez} />{/if}
@@ -292,7 +292,7 @@
   .caiu { position: fixed; z-index: 11; inset: calc(8px + env(safe-area-inset-top)) auto auto 50%; translate: -50% 0; padding: 8px 16px; border-radius: 99px; background: #a3201a; color: #fff; font-weight: 600; }
 
   nav { position: fixed; inset: auto 0 0; z-index: 10; background: var(--tinta); padding-bottom: env(safe-area-inset-bottom); }
-  .borda { position: absolute; inset: auto 0 100%; height: 48px; margin-bottom: -1px; pointer-events: none; }
+  .borda { position: absolute; inset: auto 0 100%; height: 60px; margin-bottom: -1px; pointer-events: none; }
   .vez, .agora { width: calc(100% - 2 * var(--margem)); max-width: calc(640px - 2 * var(--margem)); margin: 0 auto; }
   .vez { position: relative; overflow: hidden; isolation: isolate; gap: 12px; padding: 16px; border-radius: var(--r-g); background: var(--laranja); color: var(--tinta); animation: entra 0.3s var(--sai); }
   .vez > :global(canvas) { z-index: -1; }

@@ -10,7 +10,7 @@
   import SkipForward from "@lucide/svelte/icons/skip-forward";
   import { onDestroy } from "svelte";
   import { api, capa, dia, ler, tempo, tomTexto, virgula, type DadosPalco, type Pedido } from "../lib/api";
-  import { FAIXAS, TINTA } from "../lib/cores";
+  import { FAIXAS, TINTA, type Parada } from "../lib/cores";
   import { distancia, Juiz, RelogioDoCelular, type Exigencia, type Juizo, type Resultado } from "../lib/nota";
   import { recados, rota } from "../lib/rota.svelte";
   import { Som } from "../lib/som";
@@ -39,6 +39,8 @@
   let aberto = $state(false); // o navegador só libera som depois de um toque
   let mics = $state.raw<MediaDeviceInfo[]>([]), micOk = $state(false), nivel = $state(0), micErro = $state("");
   let ajustando = $state(false);
+  const FITA: Parada[] = [[0, null], ...FAIXAS.slice(1)]; // sem fundo, para o vídeo aparecer atrás
+  let abertura = $state<HTMLElement>();
 
   type Fase = "espera" | "carregando" | "cantando" | "nota";
   let fase = $state<Fase>("espera");
@@ -322,16 +324,15 @@
     <div class="fundo"><video bind:this={videoEl} src="/midia/{dados.musica.id}/{dados.video}" muted playsinline preload="auto"></video></div>
     <!-- O vídeo se desfaz em pontos até a tinta, e a letra fica sempre sobre fundo liso. -->
     <div class="solo"><Pontos paradas={[[0.44, null], [0.62, TINTA]]} /></div>
-  {:else if !aberto}<div class="horizonte"><Pontos forma="faixa" paradas={FAIXAS} cy={0.72} tamanho={0.26} onda={0.05} /></div>
-  {:else}
-    <!-- O brilho fica no canto, longe da fila, da melodia e da letra. -->
-    <div class="horizonte"><Pontos forma="arco" paradas={FAIXAS} cx={1} cy={1.22} tamanho={0.4} onda={0.04} /></div>
   {/if}
+  <!-- A fita acompanha o palco: com o vídeo, com a fila e com a nota. Fica abaixo do texto e nunca atrás dele. -->
+  <div class="horizonte">{#if aberto}<Pontos forma="faixa" paradas={FITA} cy={fase === "cantando" ? 0.85 : 0.765} tamanho={0.4} onda={fase === "cantando" ? 0.03 : 0.01} />
+    {:else}<Pontos forma="capa" paradas={FAIXAS} onda={0.05} livre={abertura} />{/if}</div>
 
   {#if !estado}
     <section class="abrir" role="status"><span class="so-leitor">Carregando</span><span class="osso" style:height="7vw" style:width="50vw"></span></section>
   {:else if !aberto}
-    <section class="abrir">
+    <section class="abrir" bind:this={abertura}>
       <h1>{estado.evento?.nome}</h1>
       <p>Ligue o microfone antes de abrir, ou use o celular de quem canta.</p>
       <div class="lado"><button class="botao forte grande" onclick={abrir}>Abrir palco</button>
@@ -443,7 +444,7 @@
   .grande { min-height: 3.4em; padding: 0 1.8em; font-size: 1em; }
 
   .lado { display: flex; flex-wrap: wrap; gap: 0.8em; }
-  .abrir { align-self: center; padding: 0 5vw; display: grid; justify-items: start; gap: 24px; max-width: 900px; }
+  .abrir { align-self: center; justify-self: start; padding: 0 5vw; display: grid; justify-items: start; gap: 24px; max-width: 900px; }
   .abrir h1 { font-size: clamp(2.5rem, 7vw, 6rem); }
 
   header { align-self: start; display: flex; justify-content: space-between; gap: 5vw; padding: 3.5vh 5vw; text-shadow: 0 1px 8px #07080faa; }
@@ -469,7 +470,8 @@
   .capa { width: 6.4em; height: 3.6em; flex: none; background: var(--mais); border-radius: var(--r-p); overflow: hidden; }
   .capa img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
-  .rodape { align-self: end; display: flex; align-items: center; gap: 1em; padding: 0 5vw 9.5vh; }
+  .rodape { align-self: end; display: flex; align-items: center; gap: 1em; margin: 0 5vw 9.5vh; padding: 0.9em 0.9em 0.9em 1.5em; background: var(--fundo); border-radius: var(--r-g); }
+  .rodape:not(:has(*)) { display: none; }
   .rodape .botao { background: var(--creme); color: var(--tinta); }
   .rodape .botao:not(.forte) { background: var(--mais); color: var(--creme); }
   .chamada { font: 700 1.7em var(--titulo); }

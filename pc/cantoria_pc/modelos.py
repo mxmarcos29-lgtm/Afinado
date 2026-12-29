@@ -1,4 +1,4 @@
-"""Baixa e confere os modelos na primeira vez. Tudo vem do GitHub, com conferência SHA-256."""
+"""Baixa e confere os modelos na primeira vez. Tudo com conferência SHA-256."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from pathlib import Path
 
 _UVR = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/"
 _SHERPA = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
+_ROF = "https://huggingface.co/phuongnse/mel-roformer-kim-onnx/resolve/9151f81ee8e4f7dd96598dbeeb1b186b939911be/"
 _SWIFT = "https://raw.githubusercontent.com/lars76/swift-f0/9495fd31a532c28aa799fb24b93df77dd8bd7d31/swift_f0/model.onnx"
 
 
@@ -22,7 +23,9 @@ class Modelo:
     confere: dict[str, str]  # arquivo -> sha256
 
 
+MELHOR, RAPIDO = "mel-roformer.fp16.onnx", "Kim_Vocal_2.onnx"  # os dois que separam a voz: só o escolhido é baixado
 MODELOS = {
+    MELHOR: Modelo(_ROF + MELHOR, 464, {MELHOR: "adcbbb826f12453fbb86652b503242d565a9c81cdef1bca2fe0e54752eba91ef"}),
     "Kim_Vocal_2.onnx": Modelo(_UVR + "Kim_Vocal_2.onnx", 67, {"Kim_Vocal_2.onnx": "ce74ef3b6a6024ce44211a07be9cf8bc6d87728cc852a68ab34eb8e58cde9c8b"}),
     "ouvido": Modelo(
         _SHERPA + "sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12.tar.bz2", 293,
@@ -34,6 +37,10 @@ MODELOS = {
          "turbo-tokens.txt": "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"}),
     "melodia": Modelo(_SWIFT, 1, {"model.onnx": "6385e8c2ebc3872e82c9ff5946228de44cd3be77a750ea53698b7dbfe94b0a22"}),
 }
+
+
+def precisos(rapido: bool) -> list[str]:
+    return [n for n in MODELOS if n != (MELHOR if rapido else RAPIDO)]
 
 
 def _sha(f: Path) -> str:

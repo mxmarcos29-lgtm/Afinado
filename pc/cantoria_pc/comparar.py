@@ -164,7 +164,7 @@ def principal() -> None:
             continue
         of = Oficina(v.modelos, tipo == "gpu")
         # Aquece: carregar o modelo não conta como tempo por música.
-        of.separar(np.full((2, 44100 * 8), 1e-4, np.float32), lambda _e, _p: None)
+        of.separar(mix[:, : 44100 * 8], lambda _e, _p: None)
 
         def faz(x, of=of, tipo=tipo):
             r = of.separar(x, lambda _e, _p: None)

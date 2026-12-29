@@ -75,6 +75,25 @@ def acordado(sim: bool) -> None:
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | (1 if sim else 0))
 
 
+def quem_separou(linhas) -> dict[str, dict]:
+    """Do registro, quem separou cada música: para marcar as que ficaram prontas antes de isso ser guardado."""
+    achadas, ligado, recusa, atual = {}, False, False, ""
+    for l in linhas:
+        if " usando " in l and "Cantoria PC " in l:
+            ligado = False
+        elif "A voz é separada pelo MVSep" in l:
+            ligado = True
+        elif "O MVSep não atendeu" in l:
+            recusa = True
+        elif m := re.search(r"^(?:\d\d/\d\d )?(?:\d\d:\d\d:\d\d\s+)?(.+): (começando \(música inteira\)|pronta em )", l):
+            if m[2].startswith("começando"):
+                atual, recusa = m[1], False
+            elif m[1] == atual:
+                achadas[atual] = {"onde": "MVSep" if ligado and not recusa else "PC", "recusa": recusa}
+                atual = ""
+    return achadas
+
+
 class Cancelada(Exception):
     pass
 
@@ -132,9 +151,30 @@ class Motor:
             self.feitas: list[dict] = json.loads(self.arquivo_historico.read_text(encoding="utf8"))[:50]
         except (OSError, ValueError):
             self.feitas = []
+        if any("onde" not in x for x in self.feitas):
+            self.marcar_antigas()
 
-    def anotar(self, t: dict, aviso: str) -> None:
-        self.feitas = [{"titulo": t["titulo"], "artista": t["artista"], "aviso": aviso, "quando": time.time()}, *self.feitas][:50]
+    def marcar_antigas(self) -> None:
+        linhas = []
+        for f in ("cantoria.log.1", "cantoria.log"):
+            try:
+                linhas += self.config.with_name(f).read_text(encoding="utf8", errors="replace").splitlines()
+            except OSError:
+                pass
+        achadas = quem_separou(linhas)
+        self.feitas = [x if "onde" in x else {**x, **achadas.get(f"{x['titulo']} - {x['artista']}", {"onde": ""})} for x in self.feitas]
+        self.guardar()
+
+    def anotar(self, t: dict, aviso: str, onde: str | None = "", recusa: bool = False) -> None:
+        """Sem onde (None), só a letra foi refeita: vale quem separou da outra vez."""
+        if onde is None:
+            antes = next((x for x in self.feitas if (x["titulo"], x["artista"]) == (t["titulo"], t["artista"]) and x.get("onde")), {})
+            onde, recusa = antes.get("onde", ""), antes.get("recusa", False)
+        self.feitas = [{"titulo": t["titulo"], "artista": t["artista"], "aviso": aviso, "quando": time.time(),
+                        "onde": onde, "recusa": recusa}, *self.feitas][:50]
+        self.guardar()
+
+    def guardar(self) -> None:
         try:
             self.arquivo_historico.write_text(json.dumps(self.feitas, ensure_ascii=False), encoding="utf8")
         except OSError as e:
@@ -156,7 +196,8 @@ class Motor:
         fora = None
         if c.get("mvsep"):
             fora = mvsep.MVSep(**c["mvsep"])
-        self.of = Oficina(self.pasta, not (self.sem_gpu or c.get("sem_gpu")), fora)
+        self.rapido = bool(c.get("rapido"))
+        self.of = Oficina(self.pasta, not (self.sem_gpu or c.get("sem_gpu")), fora, self.rapido)
         self.aparelho = self.of.aparelho
         self.oferta = {"nome": meu_nome(c), "gpu": self.aparelho, "versao": VERSAO}
         log.info("Cantoria PC %s, usando %s", VERSAO, self.aparelho)
@@ -165,7 +206,7 @@ class Motor:
 
     def baixar_modelos(self, http: httpx.Client) -> None:
         """Tudo antes da primeira música, para ela não parecer travada."""
-        faltam = [n for n in modelos.MODELOS if not modelos.pronto(self.pasta, n)]
+        faltam = [n for n in modelos.precisos(self.rapido) if not modelos.pronto(self.pasta, n)]
         total = sum(modelos.MODELOS[n].mb for n in faltam)
         feito, visto = 0, time.monotonic()
         for n in faltam:
@@ -182,7 +223,13 @@ class Motor:
                         pass
 
             andar(0)
-            modelos.garantir(self.pasta, n, log.info, andar)
+            try:
+                modelos.garantir(self.pasta, n, log.info, andar)
+            except Exception as e:
+                if n != modelos.MELHOR or not modelos.pronto(self.pasta, modelos.RAPIDO):
+                    raise
+                log.warning("O modelo de mais qualidade não baixou (%s). Por enquanto, usando o rápido.", e)
+                self.of.rapido = True
             feito += mb
 
     def rodar(self, uma: bool = False) -> None:
@@ -194,6 +241,7 @@ class Motor:
             try:
                 if self.recarregar:
                     self.montar()
+                    ligado = False  # o modelo pode ter mudado: baixa agora, com o andamento na janela
                 if not ligado:
                     self.ola(http)
                     self.baixar_modelos(http)
@@ -294,7 +342,8 @@ class Motor:
             c = (r["letra"] or {}).get("certeza")
             log.info("%s: pronta em %.0f s. Letra: %s", nome, time.time() - ini,
                      f"{r['letra']['fonte']}, certeza {c:.0%}" if r["letra"] else "nenhuma")
-            self.anotar(t, "" if r["letra"] else "Sem letra")
+            inteira = t["tipo"] == "completa"
+            self.anotar(t, "" if r["letra"] else "Sem letra", self.of.onde if inteira else None, inteira and self.of.recusa)
         except (Cancelada, httpx.HTTPStatusError) as e:
             if isinstance(e, httpx.HTTPStatusError) and e.response.status_code != 410:
                 raise

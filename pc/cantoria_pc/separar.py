@@ -1,4 +1,4 @@
-"""Separação de voz e instrumental com modelos MDX-Net em ONNX (sem PyTorch)."""
+"""Separação de voz e instrumental com modelos em ONNX (sem PyTorch): Mel-Band RoFormer, o melhor, e MDX-Net, o rápido."""
 
 from __future__ import annotations
 
@@ -92,7 +92,62 @@ class Separador:
         return (alvo, resto) if self.r.alvo == "voz" else (resto, alvo)
 
 
-def carregar(caminho: Path, provedores: list[str], lote: int = 1) -> Separador:
+class Roformer:
+    """Mel-Band RoFormer: 8 segundos por vez, com metade de sobreposição e emendas de 0,8 s."""
+
+    FFT, HOP, QUADROS = 2048, 441, 801
+    PEDACO = HOP * (QUADROS - 1)
+
+    def __init__(self, sessao):
+        self.s = sessao
+        self.janela = np.hanning(self.FFT + 1)[:-1].astype(np.float32)
+        norma = np.zeros(self.FFT + self.PEDACO, np.float32)
+        for t in range(self.QUADROS):
+            norma[t * self.HOP : t * self.HOP + self.FFT] += self.janela**2
+        self._norma = np.maximum(norma, 1e-8)
+
+    def trecho(self, x: np.ndarray) -> np.ndarray:
+        """[2, PEDACO] -> a voz, do mesmo tamanho."""
+        m = self.FFT // 2
+        q = np.lib.stride_tricks.sliding_window_view(np.pad(x, ((0, 0), (m, m)), mode="reflect"), self.FFT, axis=1)[:, :: self.HOP]
+        e = np.fft.rfft(q * self.janela, axis=-1).transpose(0, 2, 1)
+        ent = np.stack([e[0].real, e[0].imag, e[1].real, e[1].imag])[None].astype(np.float32)
+        y = self.s.run(None, {self.s.get_inputs()[0].name: ent})[0][0]
+        q = np.fft.irfft(np.stack([y[0] + 1j * y[1], y[2] + 1j * y[3]]).transpose(0, 2, 1), n=self.FFT, axis=-1).astype(np.float32) * self.janela
+        v = np.zeros((2, self.FFT + self.PEDACO), np.float32)
+        for t in range(self.QUADROS):
+            v[:, t * self.HOP : t * self.HOP + self.FFT] += q[:, t]
+        return (v / self._norma)[:, m:-m]
+
+    def __call__(self, som: np.ndarray, progresso: Callable[[float], None] = lambda _: None) -> tuple[np.ndarray, np.ndarray]:
+        """som [2, n] em 44,1 kHz -> (voz, instrumental), que somados dão o original."""
+        n, passo, emenda = som.shape[1], self.PEDACO // 2, self.PEDACO // 10
+        x = np.pad(som, ((0, 0), (passo, passo)), mode="reflect" if n > passo else "constant")
+        x = np.pad(x, ((0, 0), (0, max(0, self.PEDACO - x.shape[1])))).astype(np.float32)
+        peso = np.ones(self.PEDACO, np.float32)
+        peso[:emenda] = np.linspace(0, 1, emenda)
+        peso[-emenda:] = peso[:emenda][::-1]
+        soma, pesos = np.zeros_like(x), np.full(x.shape[1], 1e-6, np.float32)
+        inicios = [*range(0, x.shape[1] - self.PEDACO, passo), x.shape[1] - self.PEDACO]
+        for i, a in enumerate(inicios):
+            soma[:, a : a + self.PEDACO] += self.trecho(x[:, a : a + self.PEDACO]) * peso
+            pesos[a : a + self.PEDACO] += peso
+            progresso((i + 1) / len(inicios))
+        voz = (soma / pesos)[:, passo : passo + n]
+        return voz, som - voz
+
+    def parecido(self, outro: Roformer, som: np.ndarray) -> float:
+        """Quantos dB a música está acima da diferença entre os dois aparelhos, no trecho mais forte."""
+        x = np.pad(som, ((0, 0), (0, max(0, self.PEDACO - som.shape[1])))).astype(np.float32)
+        a = max(range(0, x.shape[1] - self.PEDACO + 1, self.PEDACO), key=lambda a: float((x[:, a : a + self.PEDACO] ** 2).sum()))
+        x = x[:, a : a + self.PEDACO]
+        certo, meu = outro.trecho(x), self.trecho(x)
+        if not np.isfinite(meu).all():
+            return -np.inf
+        return float(10 * np.log10(((x**2).sum() + 1e-9) / (((certo - meu) ** 2).sum() + 1e-12)))
+
+
+def carregar(caminho: Path, provedores: list[str], lote: int = 1) -> Separador | Roformer:
     import onnxruntime as ort
 
     o = ort.SessionOptions()
@@ -101,4 +156,4 @@ def carregar(caminho: Path, provedores: list[str], lote: int = 1) -> Separador:
         o.enable_mem_pattern = False
         o.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
     s = ort.InferenceSession(str(caminho), o, providers=provedores)
-    return Separador(s, RECEITAS[caminho.name], lote)
+    return Separador(s, RECEITAS[caminho.name], lote) if caminho.name in RECEITAS else Roformer(s)

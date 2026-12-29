@@ -1,0 +1,13 @@
+# Endereço definitivo, com domínio seu. Troque COLE-A-CHAVE-AQUI pela chave do túnel e salve.
+name: cantoria-tunel
+services:
+  tunel:
+    image: cloudflare/cloudflared:latest
+    container_name: cantoria-tunel
+    restart: unless-stopped
+    network_mode: host
+    command: tunnel --no-autoupdate run --token COLE-A-CHAVE-AQUI
+x-casaos:
+  main: tunel
+  title:
+    en_us: Túnel da Cantoria

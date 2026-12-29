@@ -11,6 +11,7 @@
   // svelte-ignore state_referenced_locally
   let digitado = $state(codigo), nome = $state(admin ? "" : inicial), senha = $state("");
   let evento = $state.raw<Pick<Evento, "id" | "nome" | "data" | "estado"> | null>(null);
+  let texto = $state<HTMLElement>();
   let erro = $state(""), indo = $state(false);
   // A capa é sempre escura, para o texto ficar na parte escura do desenho. A barra do celular acompanha.
   onMount(() => {
@@ -49,8 +50,8 @@
 {#snippet aviso()}<p class="erro" id="erro" role="alert">{erro}</p>{/snippet}
 
 <div class="noite">
-<div class="fundo"><Pontos forma="faixa" paradas={FAIXAS} cy={0.64} tamanho={0.3} onda={0.06} /></div>
-<main>
+<div class="fundo"><Pontos forma="capa" paradas={FAIXAS} onda={0.05} livre={texto} /></div>
+<main><div class="texto" bind:this={texto}>
   <p class="marca"><img src="/marca.svg" alt="" width="31" height="24" /> Cantoria</p>
   {#if anfitriao}
     <form onsubmit={(e) => { e.preventDefault(); logar(); }}>
@@ -80,11 +81,12 @@
     </form>
     <button class="botao outra" onclick={() => rota.ir("/anfitriao")}>Entrar como anfitrião</button>
   {/if}
-</main>
+</div></main>
 </div>
 
 <style>
-  main { min-height: 100dvh; max-width: 440px; margin: 0 auto; padding: 32px var(--margem) calc(32px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 32px; position: relative; }
+  main { min-height: 100dvh; max-width: 440px; margin: 0 auto; padding: 32px var(--margem) calc(32px + env(safe-area-inset-bottom)); position: relative; }
+  .texto { display: flex; flex-direction: column; gap: 32px; }
   /* Com espaço sobrando, o texto fica à esquerda, na parte escura. */
   @media (min-width: 800px) { main { margin-left: clamp(32px, 8vw, 160px); } }
   .marca { display: flex; align-items: center; gap: 8px; min-height: 32px; font: 650 1.125rem var(--titulo); }

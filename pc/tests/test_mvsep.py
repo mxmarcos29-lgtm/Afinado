@@ -107,9 +107,10 @@ def test_problema_vira_falha_e_o_pc_assume(falso, estraga, tmp_path, monkeypatch
         cliente(falso)(SOM)
     falso.estados = ["done"] if estraga != "falhou" else ["failed"]
     of = Oficina(tmp_path, usar_gpu=False, fora=cliente(falso))
-    monkeypatch.setattr(of, "separador", lambda: lambda som, p: (som * 0.5, som * 0.5))
+    monkeypatch.setattr(of, "separador", lambda _som: lambda som, p: (som * 0.5, som * 0.5))
     voz, _ = of.separar(SOM, lambda e, x: None)
     assert np.allclose(voz, SOM * 0.5)
+    assert (of.onde, of.recusa) == ("PC", True)
 
 
 @pytest.mark.parametrize("resposta, dito", [
